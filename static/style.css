@@ -11825,3 +11825,31 @@ button.rb-holder:hover b { text-decoration: underline; text-underline-offset: 3p
 .draft-avail-tbl .dn-nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; }
 .draft-avail-tbl td.player-name { min-width: 150px; }
 @media (max-width: 600px) { .draft-avail-tbl td.player-name { min-width: 0; } }
+
+/* ── Notes can be edited (2026-11-30): a pencil beside the bin, or click the
+      text; the note opens in place with Save and Cancel. "edited" sits after
+      the time once the text has changed. ── */
+.pn-note-top, .nd-tl-top { justify-content: flex-start !important; }
+.pn-note-top .pn-pencil, .pn-note-top > .pn-del, .pn-note-top > .pn-confirm,
+.nd-tl-top .nd-pencil { margin-left: auto; }
+.pn-pencil + .pn-del, .pn-pencil + .pn-confirm { margin-left: 0; }
+.note-edited { font-size: 13px; font-weight: 600; font-style: italic; color: var(--kl-text-primary, #fff); }
+.pn-pencil { width: 28px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--kl-text-primary); cursor: pointer; font-size: .875rem; }
+.pn-pencil:hover { background: rgba(255,255,255,.1); }
+.nd-pencil { width: 28px; height: 28px; border-radius: 7px; border: 0; background: none; color: #fff; cursor: pointer; opacity: 0; transition: opacity .12s ease; }
+.nd-pencil:hover { background: rgba(255,255,255,.1); }
+.nd-tl li:hover .nd-pencil, .nd-gen:hover .nd-pencil, .nd-pencil:focus-visible { opacity: 1; }
+@media (hover: none) { .nd-pencil { opacity: 1; } }
+.pn-text, .nd-text { cursor: text; border-radius: 6px; }
+.pn-text:hover, .nd-text:hover { background: rgba(255,255,255,.04); }
+.pn-edit, .nd-edit { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.pn-edit textarea, .nd-edit textarea {
+  width: 100%; resize: none; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid #fff; background: #0b0b0f; color: #fff; font: 500 15px/1.45 var(--kl-font); overflow-y: auto;
+}
+.pn-edit textarea:focus, .nd-edit textarea:focus { outline: none; }
+.pn-edit-acts, .nd-edit-acts { display: flex; gap: 8px; justify-content: flex-end; }
+.pn-edit-save, .nd-edit-save, .pn-edit-cancel, .nd-edit-cancel { height: 34px; padding: 0 14px; border-radius: 9px; font: 800 14px var(--kl-font); cursor: pointer; }
+.pn-edit-save, .nd-edit-save { border: 0; background: #fff; color: #050506; }
+.pn-edit-save:disabled, .nd-edit-save:disabled { opacity: 1; background: transparent; border: 1px solid rgba(255,255,255,.3); color: #fff; cursor: not-allowed; }
+.pn-edit-cancel, .nd-edit-cancel { border: 1px solid rgba(255,255,255,.3); background: none; color: #fff; }

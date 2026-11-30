@@ -12,7 +12,7 @@
 
 import logging
 from collections import defaultdict
-from datetime import timezone
+from datetime import datetime, timezone
 
 from flask import jsonify, request
 from flask_login import login_required, current_user
@@ -57,7 +57,23 @@ def _utc_iso(dt):
 
 
 def _note_json(n):
-    return {"id": n.id, "player_id": n.player_id, "body": n.body, "created_at": _utc_iso(n.created_at)}
+    return {"id": n.id, "player_id": n.player_id, "body": n.body, "created_at": _utc_iso(n.created_at),
+            "edited_at": _utc_iso(n.edited_at) if n.edited_at else None}
+
+
+def _general_json(g):
+    return {"id": g.id, "body": g.body, "created_at": _utc_iso(g.created_at),
+            "edited_at": _utc_iso(g.edited_at) if g.edited_at else None}
+
+
+def _note_body():
+    """The new text from a request, or (None, error response)."""
+    body = ((request.get_json(silent=True) or {}).get("body") or "").strip()
+    if not body:
+        return None, (jsonify({"error": "A note needs some text."}), 400)
+    if len(body) > NOTE_MAX:
+        return None, (jsonify({"error": f"Keep a note under {NOTE_MAX} characters."}), 400)
+    return body, None
 
 
 def _player_card(p, extra=None):
@@ -105,12 +121,20 @@ def register_league_extras(spa_api):
             "notes": [_note_json(n) for n in notes],
         })
 
-    @spa_api.route("/players/notes/<int:note_id>", methods=["DELETE"])
+    @spa_api.route("/players/notes/<int:note_id>", methods=["DELETE", "PATCH"])
     @login_required
     def player_note_delete(note_id):
         note = db.session.get(PlayerNote, note_id)
         if not note or note.user_id != current_user.id:
             return jsonify({"error": "Note not found"}), 404
+        if request.method == "PATCH":
+            body, err = _note_body()
+            if err:
+                return err
+            if body != note.body:
+                note.body, note.edited_at = body, datetime.now(timezone.utc)
+                db.session.commit()
+            return jsonify({"note": _note_json(note)})
         db.session.delete(note)
         db.session.commit()
         return jsonify({"ok": True})
@@ -165,7 +189,7 @@ def register_league_extras(spa_api):
         players.sort(key=lambda x: x["latest"] or "", reverse=True)
         players.sort(key=lambda x: not x["mine"])
         return jsonify({
-            "general": [{"id": g.id, "body": g.body, "created_at": _utc_iso(g.created_at)} for g in general],
+            "general": [_general_json(g) for g in general],
             "players": players,
             "squad": squad,
         })
@@ -184,14 +208,22 @@ def register_league_extras(spa_api):
         g = GeneralNote(user_id=current_user.id, league_id=league_id, body=body)
         db.session.add(g)
         db.session.commit()
-        return jsonify({"note": {"id": g.id, "body": g.body, "created_at": _utc_iso(g.created_at)}}), 201
+        return jsonify({"note": _general_json(g)}), 201
 
-    @spa_api.route("/leagues/<int:league_id>/notes/general/<int:note_id>", methods=["DELETE"])
+    @spa_api.route("/leagues/<int:league_id>/notes/general/<int:note_id>", methods=["DELETE", "PATCH"])
     @login_required
     def league_note_delete(league_id, note_id):
         g = db.session.get(GeneralNote, note_id)
         if not g or g.user_id != current_user.id or g.league_id != league_id:
             return jsonify({"error": "Note not found"}), 404
+        if request.method == "PATCH":
+            body, err = _note_body()
+            if err:
+                return err
+            if body != g.body:
+                g.body, g.edited_at = body, datetime.now(timezone.utc)
+                db.session.commit()
+            return jsonify({"note": _general_json(g)})
         db.session.delete(g)
         db.session.commit()
         return jsonify({"ok": True})

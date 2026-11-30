@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { api, post } from '../../lib/api'
+import { useEffect, useRef, useState } from 'react'
+import { api, patch, post } from '../../lib/api'
 
-interface Note { id: number; player_id: number; body: string; created_at: string }
+interface Note { id: number; player_id: number; body: string; created_at: string; edited_at?: string | null }
 
 /** "Mon 23 Nov 2026, 5:14 pm" in the reader's own time zone. */
 export function noteStamp(iso: string): string {
@@ -14,8 +14,58 @@ export function noteStamp(iso: string): string {
 const MAX = 2000
 
 /**
+ * A note open for editing, in place of its text: the text box grows with
+ * the note, Save (or Ctrl/Cmd+Enter) keeps it, Cancel (or Esc) puts it back.
+ * Used by the card's notes and the notes panel; `cls` is their prefix
+ * (.pn-edit / .nd-edit in static/style.css).
+ */
+export function NoteEdit({ body, onSave, onCancel, cls }: {
+  body: string; onSave: (body: string) => Promise<void>; onCancel: () => void; cls: 'pn' | 'nd'
+}) {
+  const [text, setText] = useState(body)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const t = ref.current
+    if (!t) return
+    t.focus()
+    t.setSelectionRange(t.value.length, t.value.length)
+  }, [])
+  useEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(320, t.scrollHeight) + 'px' } }, [text])
+  const changed = text.trim() !== body.trim()
+  async function save() {
+    const b = text.trim()
+    if (!b || saving) return
+    if (!changed) { onCancel(); return }
+    setSaving(true); setError(null)
+    try { await onSave(b) } catch { setError('That change was not saved. Try again.'); setSaving(false) }
+  }
+  return (
+    <div className={`${cls}-edit`}>
+      <textarea ref={ref} value={text} rows={2} aria-label="Edit note"
+        onChange={e => setText(e.target.value.slice(0, MAX))}
+        onKeyDown={e => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') save()
+          if (e.key === 'Escape') { e.stopPropagation(); onCancel() }
+        }} />
+      <div className={`${cls}-edit-acts`}>
+        <button type="button" className={`${cls}-edit-save`} onClick={save} disabled={!text.trim() || saving}>{saving ? 'Saving' : 'Save'}</button>
+        <button type="button" className={`${cls}-edit-cancel`} onClick={onCancel}>Cancel</button>
+      </div>
+      {error && <div className={`${cls}-error`} role="alert">{error}</div>}
+    </div>
+  )
+}
+
+/** "Mon 23 Nov 2026, 5:14 pm", plus "edited" when the text was changed. */
+export function editedMark(n: { edited_at?: string | null }) {
+  return n.edited_at ? <span className="note-edited" title={`Edited ${noteStamp(n.edited_at)}`}>edited</span> : null
+}
+
+/**
  * A manager's private notes on one player: add as many as you like, each
- * stamped with when it was written, each deletable. Nobody else sees them,
+ * stamped with when it was written, each editable and deletable. Nobody else sees them,
  * and they follow the player across every league you are in.
  * Styles: .pn-* in static/style.css.
  */
@@ -25,6 +75,7 @@ export function PlayerNotes({ playerId, onCount }: { playerId: number; onCount?:
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<number | null>(null)
+  const [editId, setEditId] = useState<number | null>(null)
 
   useEffect(() => {
     let live = true
@@ -64,6 +115,12 @@ export function PlayerNotes({ playerId, onCount }: { playerId: number; onCount?:
     }
   }
 
+  async function edit(id: number, body: string) {
+    const d = await patch<{ note: Note }>(`/api/players/notes/${id}`, { body })
+    setNotes(n => (n || []).map(x => x.id === id ? d.note : x))
+    setEditId(null)
+  }
+
   return (
     <section className="pn">
       <div className="pn-head">
@@ -97,6 +154,12 @@ export function PlayerNotes({ playerId, onCount }: { playerId: number; onCount?:
             <li key={n.id} className="pn-note">
               <div className="pn-note-top">
                 <time dateTime={n.created_at}>{noteStamp(n.created_at)}</time>
+                {editedMark(n)}
+                {editId !== n.id && confirmId !== n.id && (
+                  <button type="button" className="pn-pencil" onClick={() => { setEditId(n.id); setConfirmId(null) }} aria-label="Edit this note">
+                    <i className="bi bi-pencil"></i>
+                  </button>
+                )}
                 {confirmId === n.id ? (
                   <span className="pn-confirm">
                     <button type="button" className="pn-del-yes" onClick={() => remove(n.id)}>Delete</button>
@@ -108,7 +171,9 @@ export function PlayerNotes({ playerId, onCount }: { playerId: number; onCount?:
                   </button>
                 )}
               </div>
-              <p>{n.body}</p>
+              {editId === n.id
+                ? <NoteEdit cls="pn" body={n.body} onSave={b => edit(n.id, b)} onCancel={() => setEditId(null)} />
+                : <p className="pn-text" onClick={() => setEditId(n.id)} title="Click to edit">{n.body}</p>}
             </li>
           ))}
         </ul>

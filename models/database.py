@@ -1255,6 +1255,7 @@ class PlayerNote(db.Model):
     player_id = db.Column(db.Integer, db.ForeignKey("afl_player.id"), nullable=False)
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    edited_at = db.Column(db.DateTime)                 # set when the text is changed
 
     player = db.relationship("AflPlayer", lazy="joined")
 
@@ -1273,6 +1274,7 @@ class GeneralNote(db.Model):
     league_id = db.Column(db.Integer, db.ForeignKey("league.id"), nullable=False)
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    edited_at = db.Column(db.DateTime)                 # set when the text is changed
 
     __table_args__ = (
         db.Index("ix_general_note_user_league", "user_id", "league_id"),
@@ -1616,6 +1618,13 @@ def _run_migrations(app):
                     text(f"ALTER TABLE player_stat ADD COLUMN {col_name} {col_def}")
                 )
         db.session.commit()
+
+    # Notes can be edited (2026-11-30).
+    for tbl in ("player_note", "general_note"):
+        if tbl in inspector.get_table_names():
+            if "edited_at" not in {c["name"] for c in inspector.get_columns(tbl)}:
+                db.session.execute(text(f"ALTER TABLE {tbl} ADD COLUMN edited_at DATETIME"))
+                db.session.commit()
 
     # AflPlayer injury + keeper_value columns
     if "afl_player" in inspector.get_table_names():

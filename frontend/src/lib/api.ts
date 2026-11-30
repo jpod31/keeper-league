@@ -25,3 +25,7 @@ export async function api<T = unknown>(path: string, opts?: RequestInit): Promis
 export function post<T = unknown>(path: string, body?: unknown): Promise<T> {
   return api<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined })
 }
+
+export function patch<T = unknown>(path: string, body?: unknown): Promise<T> {
+  return api<T>(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined })
+}

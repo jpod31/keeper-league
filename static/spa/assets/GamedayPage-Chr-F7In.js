@@ -1,4 +1,4 @@
-import{a as e}from"./chunk-BEqpzyXh.js";import{n as t,t as n}from"./jsx-runtime-BwJb0T-f.js";import{d as r,f as i,n as a}from"./chunk-QFMPRPBF-CEu2oS-5.js";import{n as o}from"./api-C-kTb_mu.js";import{t as s}from"./AnimatedNumber-AolnSG72.js";import{t as c}from"./Spinner-Gj7YDLwW.js";var l=e(t(),1),u=n(),ee=`
+import{a as e}from"./chunk-BEqpzyXh.js";import{n as t,t as n}from"./jsx-runtime-BwJb0T-f.js";import{d as r,f as i,n as a}from"./chunk-QFMPRPBF-CEu2oS-5.js";import{n as o}from"./api-o121wsjc.js";import{t as s}from"./AnimatedNumber-AolnSG72.js";import{t as c}from"./Spinner-Gj7YDLwW.js";var l=e(t(),1),u=n(),ee=`
 .s7gd-round-header { margin-bottom: 10px; }
 .s7gd-round-title { font-size: 1.2rem; font-weight: 800; letter-spacing: 1px; color: #ebebee; }
 .s7gd-round-dates { color: var(--kl-text-primary); font-size: .8125rem; }

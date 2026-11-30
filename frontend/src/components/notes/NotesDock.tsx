@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { api, post } from '../../lib/api'
-import { noteStamp } from '../ui/PlayerNotes'
+import { api, patch, post } from '../../lib/api'
+import { NoteEdit, editedMark, noteStamp } from '../ui/PlayerNotes'
 import { useOpenPlayer } from '../squad/PlayerPopup'
 import { useLeague } from '../../contexts/LeagueContext'
 import { TeamBadge, useTeamAccent } from '../ui/TeamBadge'
@@ -15,7 +15,7 @@ import { clubVars } from '../../lib/clubs'
 // club colours and his face.
 // Data: /api/leagues/<id>/notes, /api/players/search. Styles: .nd-* in static/style.css.
 
-interface Note { id: number; body: string; created_at: string }
+interface Note { id: number; body: string; created_at: string; edited_at?: string | null }
 interface Card { id: number; name: string; position: string; afl_team: string; is_former?: boolean; photo_url?: string | null }
 interface PlayerNotesRow { player: Card; mine: boolean; latest: string; notes: Note[] }
 interface Data { general: Note[]; players: PlayerNotesRow[]; squad: Card[] }
@@ -96,16 +96,34 @@ function Delete({ onDelete }: { onDelete: () => void }) {
   ) : <button type="button" className="nd-del" onClick={() => setAsk(true)} aria-label="Delete this note"><i className="bi bi-trash3"></i></button>
 }
 
+function Pencil({ onEdit }: { onEdit: () => void }) {
+  return <button type="button" className="nd-pencil" onClick={onEdit} aria-label="Edit this note"><i className="bi bi-pencil"></i></button>
+}
+
+/** When it was written, "edited" if changed since, then edit and delete. */
+function NoteTop({ n, editing, onEdit, onDelete }: { n: Note; editing: boolean; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <div className="nd-tl-top">
+      <time dateTime={n.created_at} title={noteStamp(n.created_at)}>{ago(n.created_at)}</time>
+      {editedMark(n)}
+      {!editing && <><Pencil onEdit={onEdit} /><Delete onDelete={onDelete} /></>}
+    </div>
+  )
+}
+
 /** His notes as a timeline, newest first, in his club's colour. */
-function Timeline({ notes, onDelete }: { notes: Note[]; onDelete: (id: number) => void }) {
+function Timeline({ notes, onDelete, onEdit }: { notes: Note[]; onDelete: (id: number) => void; onEdit: (id: number, body: string) => Promise<void> }) {
+  const [editId, setEditId] = useState<number | null>(null)
   if (!notes.length) return null
   return (
     <ol className="nd-tl">
       {notes.map(n => (
         <li key={n.id}>
           <span className="nd-tl-dot" />
-          <div className="nd-tl-top"><time dateTime={n.created_at} title={noteStamp(n.created_at)}>{ago(n.created_at)}</time><Delete onDelete={() => onDelete(n.id)} /></div>
-          <p>{n.body}</p>
+          <NoteTop n={n} editing={editId === n.id} onEdit={() => setEditId(n.id)} onDelete={() => onDelete(n.id)} />
+          {editId === n.id
+            ? <NoteEdit cls="nd" body={n.body} onSave={async b => { await onEdit(n.id, b); setEditId(null) }} onCancel={() => setEditId(null)} />
+            : <p className="nd-text" onClick={() => setEditId(n.id)} title="Click to edit">{n.body}</p>}
         </li>
       ))}
     </ol>
@@ -113,14 +131,17 @@ function Timeline({ notes, onDelete }: { notes: Note[]; onDelete: (id: number) =
 }
 
 /** A general note: three lines until opened. */
-function GeneralCard({ n, onDelete }: { n: Note; onDelete: () => void }) {
+function GeneralCard({ n, onDelete, onEdit }: { n: Note; onDelete: () => void; onEdit: (body: string) => Promise<void> }) {
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const long = n.body.length > 160 || n.body.split('\n').length > 3
   return (
-    <li className={'nd-gen' + (open ? ' open' : '')}>
-      <div className="nd-tl-top"><time dateTime={n.created_at} title={noteStamp(n.created_at)}>{ago(n.created_at)}</time><Delete onDelete={onDelete} /></div>
-      <p>{n.body}</p>
-      {long && <button type="button" className="nd-more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
+    <li className={'nd-gen' + (open || editing ? ' open' : '')}>
+      <NoteTop n={n} editing={editing} onEdit={() => setEditing(true)} onDelete={onDelete} />
+      {editing
+        ? <NoteEdit cls="nd" body={n.body} onSave={async b => { await onEdit(b); setEditing(false) }} onCancel={() => setEditing(false)} />
+        : <p className="nd-text" onClick={() => setEditing(true)} title="Click to edit">{n.body}</p>}
+      {long && !editing && <button type="button" className="nd-more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
     </li>
   )
 }
@@ -184,6 +205,14 @@ export function NotesDock({ leagueId }: { leagueId: string }) {
     setData(x => x ? { ...x, general: x.general.filter(n => n.id !== id) } : x)
     try { await api(`/api/leagues/${leagueId}/notes/general/${id}`, { method: 'DELETE' }) } catch { setData(before); setError('That note was not deleted. Try again.') }
   }
+  async function editGeneral(id: number, body: string) {
+    const d = await patch<{ note: Note }>(`/api/leagues/${leagueId}/notes/general/${id}`, { body })
+    setData(x => x ? { ...x, general: x.general.map(n => n.id === id ? d.note : n) } : x)
+  }
+  async function editPlayer(pid: number, id: number, body: string) {
+    const d = await patch<{ note: Note }>(`/api/players/notes/${id}`, { body })
+    setData(x => x ? { ...x, players: x.players.map(r => r.player.id === pid ? { ...r, notes: r.notes.map(n => n.id === id ? d.note : n) } : r) } : x)
+  }
   async function addPlayer(c: Card, mine: boolean, body: string) {
     const d = await post<{ note: Note }>(`/api/players/${c.id}/notes`, { body })
     setData(x => {
@@ -233,7 +262,7 @@ export function NotesDock({ leagueId }: { leagueId: string }) {
         {on && (
           <div className="nd-p-b">
             <Writer placeholder={`What's the thinking on ${r.player.name.split(' ')[0]}?`} autoFocus={!r.notes.length} onSave={b => addPlayer(r.player, r.mine, b)} />
-            <Timeline notes={r.notes} onDelete={id => delPlayer(r.player.id, id)} />
+            <Timeline notes={r.notes} onDelete={id => delPlayer(r.player.id, id)} onEdit={(id, b) => editPlayer(r.player.id, id, b)} />
             <button type="button" className="nd-link" onClick={() => openPlayer(r.player.id)}><i className="bi bi-person-vcard"></i> Open his card</button>
           </div>
         )}
@@ -262,7 +291,7 @@ export function NotesDock({ leagueId }: { leagueId: string }) {
           <>
             <Writer placeholder="Plans, targets, reminders for this league" onSave={addGeneral} />
             {data.general.length
-              ? <ul className="nd-gens">{data.general.map(n => <GeneralCard key={n.id} n={n} onDelete={() => delGeneral(n.id)} />)}</ul>
+              ? <ul className="nd-gens">{data.general.map(n => <GeneralCard key={n.id} n={n} onDelete={() => delGeneral(n.id)} onEdit={b => editGeneral(n.id, b)} />)}</ul>
               : <div className="nd-blank"><NoteIcon size={26} /><b>Nothing here yet</b><span>Draft plans, trade targets, anything you want to remember this season.</span></div>}
           </>
         ) : (
