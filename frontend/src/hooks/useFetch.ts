@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { api, ApiError } from '../lib/api'
+import { takePrefetched } from '../lib/prefetch'
 
 /**
  * Generic GET-and-cache hook with one transient-error retry built in.
@@ -47,7 +48,8 @@ export function useFetch<T>(url: string | null, keepLast = false) {
       setLoading(true)
     }
     const got = (d: T) => { if (keepLast) keep(currentUrl, d); setData(d); setError(null) }
-    api<T>(currentUrl)
+    // A request the page started before its code loaded (lib/prefetch.ts).
+    ;(takePrefetched<T>(currentUrl) ?? api<T>(currentUrl))
       .then(got)
       .catch(async (e: unknown) => {
         // Retry once for transient errors. Network errors (fetch failed

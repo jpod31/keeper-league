@@ -2979,9 +2979,40 @@ def generate_logo(league_id, team_id):
 
 @team_bp.route("/<int:league_id>/team/<int:team_id>/logo")
 def team_logo(league_id, team_id):
-    """Serve a team's AI-generated logo."""
+    """Serve a team's crest. The generated PNG is 1024px and about 1MB, shown
+    everywhere at 96px or less, so pages get a 384px WebP (tens of KB) made
+    from it once and remade when the PNG changes. `?full=1` serves the PNG.
+    The browser keeps it an hour; a regenerated crest shows within that."""
     filename = f"team_{team_id}.png"
     filepath = os.path.join(LOGO_DIR, filename)
     if not os.path.isfile(filepath):
         return "", 404
-    return send_from_directory(LOGO_DIR, filename, mimetype="image/png")
+    if not request.args.get("full"):
+        small = _crest_thumb(filepath)
+        if small:
+            return send_from_directory(LOGO_DIR, os.path.basename(small), mimetype="image/webp", max_age=3600)
+    return send_from_directory(LOGO_DIR, filename, mimetype="image/png", max_age=3600)
+
+
+CREST_PX = 384
+
+
+def _crest_thumb(png_path):
+    """Path of the small WebP for a crest PNG, made if missing or older than
+    the PNG. None when it cannot be made (no Pillow, bad file): the caller
+    serves the PNG."""
+    out = png_path[:-4] + f".{CREST_PX}.webp"
+    try:
+        if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(png_path):
+            return out
+        from PIL import Image
+        with Image.open(png_path) as im:
+            im = im.convert("RGBA")
+            im.thumbnail((CREST_PX, CREST_PX), Image.LANCZOS)
+            tmp = out + ".tmp"
+            im.save(tmp, "WEBP", quality=88, method=6)
+        os.replace(tmp, out)
+        return out
+    except Exception:
+        _logo_logger.warning("Crest thumbnail failed for %s", png_path, exc_info=True)
+        return None

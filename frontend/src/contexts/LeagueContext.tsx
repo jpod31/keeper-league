@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { warmImages } from '../lib/prefetch'
 import { useParams } from 'react-router'
 import { api } from '../lib/api'
 
@@ -74,7 +75,7 @@ export function LeagueProvider({ children }: { children: React.ReactNode }) {
     // Subsequent refreshes update silently so there's no flash.
     if (!league) setLoading(true)
     api<LeagueInfo>(`/api/leagues/${leagueId}/context`)
-      .then(d => { setLeague(d); setError(null) })
+      .then(d => { setLeague(d); setError(null); warmImages(Object.values(d.club_logos || {})) })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }
