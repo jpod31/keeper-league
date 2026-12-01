@@ -73,11 +73,17 @@ def facts(league_id, year, rnd):
     pids = {pid for tid in teams for pid, _, _ in contributors(tid)}
     pl = {p.id: p for p in AflPlayer.query.filter(AflPlayer.id.in_(list(pids) or [0])).all()}
 
+    # The club he played for THAT season: afl_team is his club now, and 40
+    # players changed clubs in the 2026 trade period (Lachie Neale was being
+    # called "(Collingwood)" in 2026 columns).
+    from models.coach_iq import clubs_in
+    club = clubs_in(year)
+
     def pname(pid):
         p = pl.get(pid)
         if p is None:
             p = pl[pid] = db.session.get(AflPlayer, pid)
-        return f"{p.name} ({p.afl_team})" if p else "a player"
+        return f"{p.name} ({club.get(p.id) or p.afl_team})" if p else "a player"
 
     results = []
     for f in fx:

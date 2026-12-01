@@ -188,7 +188,12 @@ class _Season:
             return {"id": pid, "name": "Unknown", "afl_team": "", "position": "MID",
                     "age": None, "rating": None, "logo": None,
                     "club_bg": "#1c1c21", "club_fg": "#a0a0ac"}
-        club = p.afl_team or ""
+        # the club he played for that season, not his club now (40 players
+        # moved in the 2026 trade period; club_rounds keys off this)
+        if not hasattr(self, "_club_of"):
+            from models.coach_iq import clubs_in
+            self._club_of = clubs_in(self.year)
+        club = self._club_of.get(pid) or p.afl_team or ""
         bg, fg = TEAM_COLOURS.get(club, ("#1c1c21", "#a0a0ac"))
         return {
             "id": p.id, "name": p.name, "afl_team": club,

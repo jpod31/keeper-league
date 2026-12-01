@@ -658,6 +658,18 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
     season scored captains). Rating starts at 100, each round's result is
     100 + 5 per 1% above the round's average, the IQ moves 20% of the way to
     it. Opening Round and the dead last round are out (Season Review rule).
+    v2 (docs/COACH_IQ_V2.md): judged against the 23 that COUNTED
+    (`_counted_side` replays emergency call-ups from the breakdown, so naming
+    an out or bye player to bring an emergency on is credited, never called
+    a mistake); the club's 7s players that round are out of its best side
+    (shown apart as Kept for the 7s); scores as banked; calls are two lists,
+    never paired. Coach profiles (`models/coach_style.py`, same payload as
+    `styles`): changes a week / total / chosen vs forced, emergency call-ups,
+    zeros with no cover, flex, players used, where the 23's points came from,
+    list moves; a week-by-week strip per club and a side-by-side table.
+  - **Club in a past season = `coach_iq.clubs_in(year)`** (list history, then
+    the club now). `afl_player.afl_team` is only the club NOW; 40 players
+    moved in the 2026 trade period. Anything about a past round must use it.
   - **Positions by season** (`player_season_position`, `models/season_positions.py`):
     written by the fantasy positions sync for `CURRENT_YEAR`, merged when a
     player gains a position. 2026 was seeded from
@@ -764,7 +776,7 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
 
 ## Test baseline
 
-`python -m pytest -q` -> **134 passed** as of 2026-12-01. The five that failed
+`python -m pytest -q` -> **137 passed** as of 2026-12-01. The five that failed
 for months were stale tests, not bugs: the seed left every player on the
 bench (a roster row with no `position_code` scores nothing), one test built a
 draw by accident, two called a live-scores route removed as dead code (the

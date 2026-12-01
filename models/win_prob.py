@@ -120,7 +120,7 @@ def replay(fixture_id):
     from models.player_photos import photo_url
     plist = AflPlayer.query.filter(AflPlayer.id.in_(list(pids) or [0])).all()
     names = {p.id: p.name for p in plist}
-    teams_of = {p.id: p.afl_team for p in plist}
+    teams_of = club
     games = sorted(AflGame.query.filter_by(year=f.year, afl_round=f.afl_round).all(),
                    key=lambda g: g.scheduled_start or datetime.max)
     game_of = {}
