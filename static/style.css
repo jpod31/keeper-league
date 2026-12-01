@@ -11855,41 +11855,82 @@ button.rb-holder:hover b { text-decoration: underline; text-underline-offset: 3p
 .pn-edit-cancel, .nd-edit-cancel { border: 1px solid rgba(255,255,255,.3); background: none; color: #fff; }
 
 /* Scout's dossier on the player card (components/squad/ScoutDossier.tsx, 2026-12-01).
-   Path to games: green clear, amber medium, red hard. */
-.sd-path { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px;
-  border: 1px solid rgba(255,255,255,.12); --sd: #3fb950; }
-.sd-path.sd-medium { --sd: #e3b341; } .sd-path.sd-hard { --sd: #ff6b5e; }
-.sd-label { font-size: 15px; font-weight: 900; color: var(--sd); }
-.sd-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
-.sd-bar i { display: block; height: 100%; background: var(--sd); border-radius: 4px; }
-.sd-score { font-size: 16px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
-.sd-reasons { margin: 10px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.5; color: #fff; }
-.sd-more { border: 0; background: none; color: #fff; font: 700 13px var(--kl-font); padding: 4px 0; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+   Path to games: a half-dial (red hard, amber medium, green clear) whose
+   needle swings to the score once on screen; the club's depth as faces. */
+.sd-top { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.12); --sd: #3fb950;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--sd) 18%, transparent), rgba(255,255,255,.02) 60%); }
+.sd-top.sd-medium { --sd: #e3b341; } .sd-top.sd-hard { --sd: #ff6b5e; }
+.sd-gauge { display: flex; flex-direction: column; align-items: center; }
+.sd-gauge svg { width: 140px; height: 82px; overflow: visible; }
+.sd-band { fill: none; stroke-width: 12; stroke-linecap: butt; opacity: .35; }
+.sd-band.hard { stroke: #ff6b5e; } .sd-band.medium { stroke: #e3b341; } .sd-band.clear { stroke: #3fb950; }
+.sd-top.sd-hard .sd-band.hard, .sd-top.sd-medium .sd-band.medium, .sd-top.sd-clear .sd-band.clear { opacity: 1; }
+.sd-needle { transform-origin: 60px 60px; transform-box: view-box; transition: transform 1.1s cubic-bezier(.34,1.4,.5,1) .15s; }
+.sd-needle line { stroke: #fff; stroke-width: 3.5; stroke-linecap: round; }
+.sd-needle circle { fill: #fff; }
+.sd-g-t { display: flex; flex-direction: column; align-items: center; margin-top: -4px; }
+.sd-g-t b { font-size: 20px; font-weight: 900; color: var(--sd); }
+.sd-g-t span { font-size: 13px; font-weight: 700; color: #fff; }
+.sd-reasons { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: #fff; }
+.sd-reasons li + li { margin-top: 4px; }
+.sd-more { border: 0; background: none; color: #fff; font: 700 13px var(--kl-font); padding: 8px 0 4px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .sd-more:hover { text-decoration: underline; text-underline-offset: 3px; }
-.sd-depth { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; color: #fff; }
-.sd-depth th { text-align: left; font-weight: 800; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.12); }
-.sd-depth td { padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,.05); }
-.sd-depth .n { text-align: right; font-variant-numeric: tabular-nums; }
-.sd-depth .sd-split td { font-weight: 800; padding-top: 10px; }
-.sd-depth .sd-me td { font-weight: 900; box-shadow: inset 3px 0 0 #fff; }
-.sd-news { margin-top: 14px; }
+.sd-depth { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; animation: sdOpen .3s ease both; }
+@keyframes sdOpen { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.sd-strip-h { display: block; font-size: 13px; font-weight: 800; color: #fff; margin-bottom: 6px; }
+.sd-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.sd-p { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.04); text-align: center; color: #fff; }
+.sd-p b { font-size: 13px; font-weight: 800; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-p span { font-size: 13px; font-weight: 600; }
+.sd-p.old { box-shadow: inset 0 -3px 0 #3fb950; }
+.sd-p.me { background: rgba(255,255,255,.14); box-shadow: 0 0 0 2px #fff; }
+.sd-news { margin-top: 16px; }
 .sd-role, .sd-sum, .sd-inj, .sd-src { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: #fff; }
 .sd-inj i { color: #ff6b5e; }
 .sd-quotes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sd-quotes li { padding: 8px 12px; border-left: 3px solid rgba(255,255,255,.35); background: rgba(255,255,255,.04); border-radius: 0 8px 8px 0; }
-.sd-quotes blockquote { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #fff; }
+.sd-quotes li { padding: 10px 12px; border-left: 3px solid #fff; background: rgba(255,255,255,.05); border-radius: 0 10px 10px 0; }
+.sd-quotes blockquote { margin: 0 0 4px; font-size: 15px; line-height: 1.4; font-weight: 700; color: #fff; }
 .sd-quotes span { font-size: 13px; color: #fff; }
 .sd-news a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sd-needle { transition: none; } .sd-depth { animation: none; } }
+@media (max-width: 520px) { .sd-top { grid-template-columns: 1fr; justify-items: center; } }
 
-/* Win probability story on the matchup page (components/WinProbStory.tsx, 2026-12-01). */
-.wps { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 16px 20px; margin: 16px 0; color: #fff; }
+/* Win probability story on the matchup page (components/WinProbStory.tsx, 2026-12-01).
+   The line draws itself once on screen; the swing cards follow it in. */
+.wps { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 18px 20px; margin: 16px 0; color: #fff; }
 .wps-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.wps-h h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.wps-h h3 { margin: 0; font-size: 20px; font-weight: 800; }
 .wps-mode { font-size: 13px; font-weight: 600; }
-.wps-legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0 6px; font-size: 14px; font-weight: 600; align-items: center; }
-.wps-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.wps-chart { height: 240px; }
-.wps-swings { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.wps-swings li { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600;
-  background: linear-gradient(120deg, rgba(var(--tc), .25), rgba(255,255,255,.03) 70%); box-shadow: inset 3px 0 0 rgb(var(--tc)); }
-.wps-swings li b { font-size: 15px; font-weight: 800; }
+.wps-legend { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; align-items: center; }
+.wps-side { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 12px; font-size: 13px; font-weight: 600;
+  background: linear-gradient(100deg, rgba(var(--tc), .32), rgba(255,255,255,.03)); box-shadow: inset 3px 0 0 rgb(var(--tc)); }
+.wps-side b { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wps-range { font-size: 14px; font-weight: 700; margin-left: auto; }
+.wps-chart { height: 260px; }
+.wps-swings { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.wps-swings li { display: flex; gap: 12px; padding: 12px; border-radius: 14px; font-size: 13px; font-weight: 600;
+  background: linear-gradient(120deg, rgba(var(--tc), .28), rgba(255,255,255,.03) 70%); box-shadow: inset 3px 0 0 rgb(var(--tc));
+  animation: wpsIn .5s cubic-bezier(.16,1,.3,1) both; }
+@keyframes wpsIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.wps-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #050506;
+  font-size: 13px; font-weight: 900; box-shadow: 0 0 0 3px rgb(var(--tc)); }
+.wps-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wps-body > b { font-size: 15px; font-weight: 800; }
+.wps-move { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.wps-move em { font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wps-who { display: flex; align-items: center; gap: 8px; }
+.wps-who b { font-weight: 900; }
+@media (prefers-reduced-motion: reduce) { .wps-swings li { animation: none; } }
+@media (max-width: 640px) { .wps-range { margin-left: 0; } .wps-chart { height: 210px; } }
+
+/* Shared motion (components/fx, 2026-12-01): lines that draw themselves once
+   on screen. In style.css because the player card uses them too. */
+.fx-spark path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.fx-spark circle { opacity: 0; }
+.fx-spark.on path { transition: stroke-dashoffset 1.1s cubic-bezier(.16,1,.3,1); stroke-dashoffset: 0; }
+.fx-spark.on circle { transition: opacity .3s ease 1s; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-spark path { stroke-dashoffset: 0; } .fx-spark circle { opacity: 1; }
+  .fx-spark.on path, .fx-spark.on circle { transition: none; }
+}

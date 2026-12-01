@@ -174,7 +174,8 @@ def build(league_id):
     iq, history = _rate(rows, list(teams))
 
     pids = {p for r in rows for p, _ in r["should_play"] + r["should_sit"]}
-    meta = {p.id: {"id": p.id, "name": p.name, "afl_team": p.afl_team}
+    from models.player_photos import photo_url
+    meta = {p.id: {"id": p.id, "name": p.name, "afl_team": p.afl_team, "photo_url": photo_url(p.name)}
             for p in AflPlayer.query.filter(AflPlayer.id.in_(list(pids) or [0])).all()}
 
     def calls(r):

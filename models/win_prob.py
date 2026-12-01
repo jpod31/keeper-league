@@ -117,7 +117,10 @@ def replay(fixture_id):
     final = {pid: (s or 0) for pid, s in db.session.query(PlayerStat.player_id, PlayerStat.supercoach_score).filter(
         PlayerStat.player_id.in_(list(pids) or [0]), PlayerStat.year == f.year, PlayerStat.round == f.afl_round).all()}
     club = _clubs(f.year, pids)
-    names = {p.id: p.name for p in AflPlayer.query.filter(AflPlayer.id.in_(list(pids) or [0])).all()}
+    from models.player_photos import photo_url
+    plist = AflPlayer.query.filter(AflPlayer.id.in_(list(pids) or [0])).all()
+    names = {p.id: p.name for p in plist}
+    teams_of = {p.id: p.afl_team for p in plist}
     games = sorted(AflGame.query.filter_by(year=f.year, afl_round=f.afl_round).all(),
                    key=lambda g: g.scheduled_start or datetime.max)
     game_of = {}
@@ -169,6 +172,9 @@ def replay(fixture_id):
         star = movers[0][1] if movers and movers[0][0] > 0 else None
         swings.append({"label": cur["game"], "game": cur["game"], "from": before, "to": cur["p"], "change": round(d, 1),
                        "player": names.get(star) if star else None,
+                       "player_team": teams_of.get(star) if star else None,
+                       "photo_url": photo_url(names[star]) if star else None,
+                       "i": i,
                        "player_score": round(final.get(star, 0)) if star else None,
                        "player_expected": round(exp[star]) if star else None})
     swings.sort(key=lambda s: -abs(s["change"]))

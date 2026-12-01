@@ -60,8 +60,11 @@ def path_to_games(player):
     games = _games([p.id for p in mates], year)
     pot = player.potential or player.rating or 70
 
+    from models.player_photos import photo_url
+
     def row(p):
         return {"id": p.id, "name": p.name, "age": p.age, "games": games.get(p.id, 0),
+                "afl_team": p.afl_team, "position": p.position, "photo_url": photo_url(p.name),
                 "career": p.career_games or 0, "rating": p.rating, "potential": p.potential,
                 "cba": round(p.cba_pct or 0) if g in ("MID", "RUC") else None, "role": p.role_detail,
                 "me": p.id == player.id}

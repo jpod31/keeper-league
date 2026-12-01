@@ -359,7 +359,9 @@ def _join(xs):
 
 def _player(st, pid):
     p = st["players"][pid]
+    from models.player_photos import photo_url
     return {"id": pid, "name": p.name, "position": p.position, "afl_team": p.afl_team, "age": p.age,
+            "photo_url": photo_url(p.name),
             "rating": p.rating, "potential": p.potential, "proj": [round(v, 1) for v in st["proj"][pid]]}
 
 

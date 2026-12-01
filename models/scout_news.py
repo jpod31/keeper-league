@@ -94,4 +94,15 @@ def cached(player_id):
     except ValueError:
         return None
     data["as_of"] = row.generated_at.isoformat() if row.generated_at else None
+    return _clean(data)
+
+
+def _clean(data):
+    """The site's copy has no em or en dashes; the model's text does."""
+    def fix(t):
+        return t.replace(" — ", ", ").replace("—", ", ").replace(" – ", ", ").replace("–", "-") if isinstance(t, str) else t
+    for k in ("summary", "role", "injury"):
+        data[k] = fix(data.get(k))
+    for q in data.get("quotes", []):
+        q["text"] = fix(q.get("text"))
     return data

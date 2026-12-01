@@ -1,33 +1,70 @@
-/* League > The Column (ColumnPage.tsx): a newspaper page, black and white,
-   colour only from crests and the green / red ladder moves. */
-.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; margin-top: 8px; }
-.cl-article { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 28px 34px; color: #fff; }
-.cl-kicker { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
-.cl-article h1 { font-size: 40px; line-height: 1.05; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; text-wrap: balance; }
-.cl-stand { font-size: 19px; line-height: 1.45; font-weight: 600; margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
-.cl-article h2 { font-size: 21px; font-weight: 800; letter-spacing: -.01em; margin: 24px 0 8px; }
-.cl-article p { font-size: 16px; line-height: 1.7; margin: 0 0 12px; max-width: 72ch; }
-.cl-pull { margin: 22px 0; padding: 14px 0 14px 18px; border-left: 4px solid #fff; font-size: 23px; line-height: 1.35; font-weight: 800; letter-spacing: -.01em; max-width: 60ch; }
-.cl-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); }
+/* League > The Column (ColumnPage.tsx). Black and white with one colour per
+   page: the round's top-scoring club (--tc), on the masthead, the drop cap,
+   the section marks and the pull quote. */
+.cl-mast { position: relative; overflow: hidden; border-radius: 22px; padding: 26px 30px 24px; margin: 6px 0 20px; color: #fff;
+  border: 1px solid rgba(var(--tc), .5);
+  background: radial-gradient(120% 160% at 100% 0%, rgba(var(--tc), .45), rgba(var(--tc), .1) 45%, #0c0c0f 78%); }
+.cl-crest { position: absolute; right: -30px; top: 50%; transform: translateY(-50%) rotate(-8deg); opacity: .16; pointer-events: none; filter: saturate(1.2); }
+.cl-mast-top { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; margin-bottom: 16px;
+  border-bottom: 2px solid rgba(255,255,255,.85); }
+.cl-word { font-size: 30px; font-weight: 900; letter-spacing: -.04em; }
+.cl-when { font-size: 15px; font-weight: 700; }
+.cl-mast h1 { position: relative; margin: 0 0 12px; font-size: 58px; line-height: .98; font-weight: 900; letter-spacing: -.045em; max-width: 18ch; text-wrap: balance; }
+.cl-stand { position: relative; margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; max-width: 56ch; }
+.cl-top { position: relative; display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.4);
+  font-size: 14px; font-weight: 600; }
+.cl-top b { font-weight: 900; }
+
+.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.cl-article { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 20px; padding: 26px 34px; color: #fff; }
+.cl-article h2 { position: relative; font-size: 22px; font-weight: 800; letter-spacing: -.015em; margin: 26px 0 10px; padding-top: 14px; }
+.cl-article section:first-child h2 { margin-top: 0; }
+.cl-article h2::before { content: ""; position: absolute; left: 0; top: 0; width: 44px; height: 4px; border-radius: 2px; background: rgb(var(--tc)); }
+.cl-article p { font-size: 17px; line-height: 1.72; margin: 0 0 14px; max-width: 70ch; }
+.cl-first > p:first-of-type::first-letter { float: left; font-size: 74px; line-height: .82; font-weight: 900; margin: 6px 10px 0 0; color: rgb(var(--tc)); }
+.cl-pull { position: relative; margin: 26px 0; padding: 20px 22px 20px 26px; border-radius: 16px; background: linear-gradient(110deg, rgba(var(--tc), .26), rgba(255,255,255,.03) 70%);
+  border-left: 6px solid rgb(var(--tc)); }
+.cl-pull span { display: block; font-size: 27px; line-height: 1.28; font-weight: 900; letter-spacing: -.02em; max-width: 34ch; }
+.cl-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.12); }
+.cl-turn { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.12); background: #16161c; color: #fff;
+  text-align: left; font-family: var(--kl-font); cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+.cl-turn.next { justify-content: flex-end; text-align: right; }
+.cl-turn:hover:not(:disabled) { border-color: rgba(255,255,255,.4); transform: translateY(-2px); }
+.cl-turn:disabled { cursor: default; opacity: .55; }
+.cl-turn > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cl-turn b { font-size: 14px; font-weight: 800; }
+.cl-turn span span { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-turn i { font-size: 20px; }
+
 .cl-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; }
 .cl-box { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 16px; padding: 14px 16px; color: #fff; }
-.cl-box h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
-.cl-res { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.cl-box h3 { margin: 0 0 10px; font-size: 16px; font-weight: 800; }
+.cl-res { display: flex; flex-direction: column; gap: 5px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
 .cl-res:first-of-type { border-top: 0; padding-top: 0; }
 .cl-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
-.cl-team b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cl-team b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cl-team.win b { font-weight: 900; }
-.cl-margin { font-size: 13px; font-weight: 700; }
+.cl-margin { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
+.cl-mbar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+.cl-mbar i { display: block; height: 100%; border-radius: 3px; }
+.cl-best { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cl-best li { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; font-weight: 700; }
+.cl-best b { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cl-best span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-ladder { width: 100%; border-collapse: collapse; font-size: 14px; }
 .cl-ladder td { padding: 6px 4px; border-top: 1px solid rgba(255,255,255,.07); }
 .cl-ladder .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cl-ladder .mv { width: 34px; font-weight: 800; }
 .cl-ladder .mv.up { color: #3fb950; } .cl-ladder .mv.down { color: #ff6b5e; }
-.cl-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
-.cl-list li a { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-radius: 8px; color: #fff; text-decoration: none; font-size: 13px; }
+.cl-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.cl-list li a { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px; border-radius: 8px; color: #fff; text-decoration: none; font-size: 13px; }
 .cl-list li a b { font-size: 14px; font-weight: 700; }
 .cl-list li a:hover { background: rgba(255,255,255,.05); }
-.cl-list li.on a { background: rgba(255,255,255,.1); }
+.cl-list li.on a { background: rgba(var(--tc), .22); box-shadow: inset 3px 0 0 rgb(var(--tc)); }
 .cl-none { font-size: 15px; font-weight: 600; color: #fff; }
 @media (max-width: 1100px) { .cl-grid { grid-template-columns: 1fr; } .cl-side { position: static; } }
-@media (max-width: 640px) { .cl-article { padding: 18px; } .cl-article h1 { font-size: 30px; } .cl-stand { font-size: 17px; } }
+@media (max-width: 640px) {
+  .cl-mast { padding: 20px; } .cl-mast h1 { font-size: 36px; } .cl-stand { font-size: 17px; } .cl-crest { opacity: .1; }
+  .cl-article { padding: 18px; } .cl-article p { font-size: 16px; } .cl-pull span { font-size: 21px; }
+  .cl-nav { grid-template-columns: 1fr; }
+}

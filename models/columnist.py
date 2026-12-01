@@ -294,6 +294,9 @@ def column(league_id, year, rnd):
         return None
     d = json.loads(r.data)
     f = json.loads(r.facts or "{}")
+    top = (f.get("club_scores") or [{}])[0]
     return {"year": r.year, "round": r.afl_round, **d,
             "results": f.get("results", []), "ladder": f.get("ladder", []),
+            "top_club": top.get("club"), "top_score": top.get("score"),
+            "top_players": f.get("top_players", [])[:3],
             "written": r.generated_at.isoformat() if r.generated_at else None}
