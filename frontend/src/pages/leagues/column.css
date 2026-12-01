@@ -1,0 +1,33 @@
+/* League > The Column (ColumnPage.tsx): a newspaper page, black and white,
+   colour only from crests and the green / red ladder moves. */
+.cl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; margin-top: 8px; }
+.cl-article { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 28px 34px; color: #fff; }
+.cl-kicker { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
+.cl-article h1 { font-size: 40px; line-height: 1.05; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; text-wrap: balance; }
+.cl-stand { font-size: 19px; line-height: 1.45; font-weight: 600; margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.cl-article h2 { font-size: 21px; font-weight: 800; letter-spacing: -.01em; margin: 24px 0 8px; }
+.cl-article p { font-size: 16px; line-height: 1.7; margin: 0 0 12px; max-width: 72ch; }
+.cl-pull { margin: 22px 0; padding: 14px 0 14px 18px; border-left: 4px solid #fff; font-size: 23px; line-height: 1.35; font-weight: 800; letter-spacing: -.01em; max-width: 60ch; }
+.cl-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); }
+.cl-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 80px; }
+.cl-box { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 16px; padding: 14px 16px; color: #fff; }
+.cl-box h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.cl-res { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.cl-res:first-of-type { border-top: 0; padding-top: 0; }
+.cl-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.cl-team b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cl-team.win b { font-weight: 900; }
+.cl-margin { font-size: 13px; font-weight: 700; }
+.cl-ladder { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cl-ladder td { padding: 6px 4px; border-top: 1px solid rgba(255,255,255,.07); }
+.cl-ladder .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cl-ladder .mv { width: 34px; font-weight: 800; }
+.cl-ladder .mv.up { color: #3fb950; } .cl-ladder .mv.down { color: #ff6b5e; }
+.cl-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.cl-list li a { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-radius: 8px; color: #fff; text-decoration: none; font-size: 13px; }
+.cl-list li a b { font-size: 14px; font-weight: 700; }
+.cl-list li a:hover { background: rgba(255,255,255,.05); }
+.cl-list li.on a { background: rgba(255,255,255,.1); }
+.cl-none { font-size: 15px; font-weight: 600; color: #fff; }
+@media (max-width: 1100px) { .cl-grid { grid-template-columns: 1fr; } .cl-side { position: static; } }
+@media (max-width: 640px) { .cl-article { padding: 18px; } .cl-article h1 { font-size: 30px; } .cl-stand { font-size: 17px; } }

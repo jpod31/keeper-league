@@ -9,6 +9,7 @@
   achievements      /leagues/<id>/achievements
   trade advisor     /leagues/<id>/trade-advisor[/vote|/reset]
   scout dossier     /leagues/<id>/players/<pid>/scout
+  columns           /leagues/<id>/columns[/<year>/<round>]
   former players    /leagues/<id>/former-players
   trade block       /leagues/<id>/trade-block[/<entry>]
   past seasons      /leagues/<id>/seasons[/<year>]
@@ -347,6 +348,26 @@ def register_league_extras(spa_api):
         from models.scout_dossier import dossier
         d = dossier(player_id)
         return (jsonify(d), 200) if d else (jsonify({"error": "No such player"}), 404)
+
+    @spa_api.route("/leagues/<int:league_id>/columns")
+    @login_required
+    def league_columns(league_id):
+        """Every Monday column, newest first (models/columnist.py)."""
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.columnist import columns
+        return jsonify({"columns": columns(league_id)})
+
+    @spa_api.route("/leagues/<int:league_id>/columns/<int:year>/<int:rnd>")
+    @login_required
+    def league_column(league_id, year, rnd):
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.columnist import column
+        c = column(league_id, year, rnd)
+        return (jsonify(c), 200) if c else (jsonify({"error": "No column for that round"}), 404)
 
     @spa_api.route("/leagues/<int:league_id>/record-book")
     @login_required

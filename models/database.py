@@ -134,6 +134,21 @@ class ScoutNews(db.Model):
     generated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class LeagueColumn(db.Model):
+    """The Monday column for a league round (models/columnist.py): the
+    article and the facts it was written from."""
+    __tablename__ = "league_column"
+    id = db.Column(db.Integer, primary_key=True)
+    league_id = db.Column(db.Integer, db.ForeignKey("league.id"), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    afl_round = db.Column(db.Integer, nullable=False)
+    data = db.Column(db.Text, nullable=False)
+    facts = db.Column(db.Text)
+    model = db.Column(db.String(40))
+    generated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (db.UniqueConstraint("league_id", "year", "afl_round", name="uq_league_column"),)
+
+
 class PlayerSeasonPosition(db.Model):
     """The positions a player held in a season (2026-12-01). afl_player.position
     is only ever this season's; anything judged after the fact (Coach IQ's best

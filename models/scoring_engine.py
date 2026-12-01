@@ -565,6 +565,26 @@ def finalize_round(league_id, afl_round, year):
         import logging
         logging.getLogger(__name__).warning("Round news failed", exc_info=True)
 
+    # 8. The Monday column (models/columnist.py), written in the background:
+    #    the model takes up to a minute and finalising must not wait on it.
+    try:
+        import threading
+        from flask import current_app
+        app = current_app._get_current_object()
+
+        def _column():
+            with app.app_context():
+                try:
+                    from models.columnist import publish
+                    publish(league_id, year, afl_round)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).warning("Column failed", exc_info=True)
+        threading.Thread(target=_column, daemon=True).start()
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("Column not started", exc_info=True)
+
     return scores
 
 

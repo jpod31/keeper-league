@@ -23,6 +23,7 @@ import { InvitePage } from './pages/leagues/InvitePage'
 
 // Lazy-loaded heavy pages (code splitting)
 const HonourBoardPage = lazy(() => import('./pages/leagues/HonourBoardPage').then(m => ({ default: m.HonourBoardPage })))
+const ColumnPage = lazy(() => import('./pages/leagues/ColumnPage').then(m => ({ default: m.ColumnPage })))
 const CoachesPage = lazy(() => import('./pages/leagues/CoachesPage').then(m => ({ default: m.CoachesPage })))
 const SquadPage = lazy(() => import('./pages/team/SquadPage').then(m => ({ default: m.SquadPage })))
 const GamedayPage = lazy(() => import('./pages/matchups/GamedayPage').then(m => ({ default: m.GamedayPage })))
@@ -165,6 +166,8 @@ export default function App() {
           <Route path="seasons/:year" element={<SeasonsPage />} />
           <Route path="honours" element={<HonourBoardPage />} />
           <Route path="coaches" element={<CoachesPage />} />
+          <Route path="column" element={<ColumnPage />} />
+          <Route path="column/:year/:round" element={<ColumnPage />} />
 
           {/* Settings & Admin */}
           <Route path="settings" element={<SettingsPage />} />
