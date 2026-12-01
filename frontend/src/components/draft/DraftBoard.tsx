@@ -13,6 +13,7 @@ export interface BoardPick {
 }
 
 export interface BoardSlot {
+  seq: number
   pick_number: number
   round: number
   team_id: number
@@ -26,7 +27,7 @@ interface Common {
   teamOf: (id: number | null | undefined) => TeamCard | undefined
   clubLogos: Record<string, string>
   myTeamId: number | null
-  currentPick: number | null
+  currentSeq: number | null
   live: boolean
   onOpen: (id: number) => void
 }
@@ -45,13 +46,13 @@ function posOf(p?: string | null) {
 function Cell({ s, c }: { s: BoardSlot; c: Common }) {
   const team = c.teamOf(s.team_id)
   const mine = c.myTeamId != null && s.team_id === c.myTeamId
-  const now = c.live && s.pick_number === c.currentPick
+  const now = c.live && s.seq === c.currentSeq
   const pk = s.pick
   const made = !!pk && !pk.is_pass && !!pk.player_id
   const cls = ['drb-cell', made ? 'made' : pk?.is_pass ? 'pass' : now ? 'now' : 'open', mine ? 'mine' : ''].filter(Boolean).join(' ')
   const head = (
     <div className="drb-top">
-      <b>{s.pick_number}</b>
+      <b>{pk?.is_pass ? '' : s.pick_number}</b>
       <TeamCrest team={team} size={22} />
     </div>
   )
@@ -102,7 +103,7 @@ export function DraftBoard(c: Common) {
         <div key={r} className="drb-round">
           <div className="drb-rlabel">R{r}</div>
           <div className="drb-row">
-            {list.sort((a, b) => a.pick_number - b.pick_number).map(s => <Cell key={s.pick_number} s={s} c={c} />)}
+            {list.sort((a, b) => a.seq - b.seq).map(s => <Cell key={s.seq} s={s} c={c} />)}
           </div>
         </div>
       ))}
@@ -121,24 +122,24 @@ export function ClubHauls(c: Common & { teams: { id: number; draft_order: number
     <div className="drh">
       {order.map(t => {
         const team = c.teamOf(t.id)
-        const mine = c.slots.filter(s => s.team_id === t.id).sort((a, b) => a.pick_number - b.pick_number)
+        const mine = c.slots.filter(s => s.team_id === t.id).sort((a, b) => a.seq - b.seq)
         const made = mine.filter(s => s.pick && !s.pick.is_pass && s.pick.player_id)
         return (
           <section key={t.id} className={`drh-club${t.id === c.myTeamId ? ' mine' : ''}`}>
             <header className="drh-head">
               <TeamCrest team={team} size={30} />
               <span className="drh-name">{team?.name}</span>
-              <span className="drh-count">{made.length}/{mine.length}</span>
+              <span className="drh-count">{mine.some(s => s.pick?.is_pass) ? `${made.length} drafted` : `${made.length}/${mine.length}`}</span>
             </header>
             <ol className="drh-list">
               {mine.map(s => {
                 const pk = s.pick
-                const now = c.live && s.pick_number === c.currentPick
+                const now = c.live && s.seq === c.currentSeq
                 if (pk && !pk.is_pass && pk.player_id) {
                   const logo = pk.player_afl_team ? c.clubLogos[pk.player_afl_team] : undefined
                   const p = posOf(pk.player_position)
                   return (
-                    <li key={s.pick_number} className="drh-row made">
+                    <li key={s.seq} className="drh-row made">
                       <b>{s.pick_number}</b>
                       <button type="button" className="drh-who" onClick={() => c.onOpen(pk.player_id!)}>
                         {logo ? <img src={logo} alt="" /> : <span className="drq-nologo" />}
@@ -150,9 +151,9 @@ export function ClubHauls(c: Common & { teams: { id: number; draft_order: number
                   )
                 }
                 return (
-                  <li key={s.pick_number} className={`drh-row ${pk?.is_pass ? 'pass' : now ? 'now' : 'open'}`}>
-                    <b>{s.pick_number}</b>
-                    <span className="drh-state">{pk?.is_pass ? 'Passed' : now ? 'On the clock' : `Round ${s.round}${s.via_team_name ? `, via ${s.via_team_name}` : ''}`}</span>
+                  <li key={s.seq} className={`drh-row ${pk?.is_pass ? 'pass' : now ? 'now' : 'open'}`}>
+                    <b>{pk?.is_pass ? '' : s.pick_number}</b>
+                    <span className="drh-state">{pk?.is_pass ? 'Passed, no more picks' : now ? 'On the clock' : `Round ${s.round}${s.via_team_name ? `, via ${s.via_team_name}` : ''}`}</span>
                   </li>
                 )
               })}

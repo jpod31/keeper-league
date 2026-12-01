@@ -393,10 +393,9 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   constraint back; `models/player_history.py::league_stints` is the one
   reader for "how did this club get this player" (pool, former players,
   season squads).
-- **Off-season draft**: starting it closes any open delist period and
-  rebuilds the board from the lists and pick ownership as they stand
-  (`draft_live.refresh_supplemental_slots`), so it can be scheduled days
-  ahead. When it ends the league goes back to `offseason`
+- **Off-season draft**: starting it closes any open delist period and the
+  trade window and lays the board out again (`draft_live.rebalance`), so it
+  can be scheduled days ahead. When it ends the league goes back to `offseason`
   (`status_after_draft`), which is what `start_new_season` requires.
 - **Season squads** (`models/season_squads.py`, table `season_squad`) are
   written once per league-year: the first season from the initial draft, every
@@ -601,18 +600,38 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   the board draws every empty slot. Proof: `_mobtest/flow_queue_drag.mjs`,
   `_mobtest/flow_draft_room.mjs` (throwaway live copy), `shot_draftroom.mjs`.
   `flow_draft.mjs` predates v6 (its pick-history selectors are gone).
-- **Draft picks = open list spots (Lucas, 2026-12-01).** There is no set
-  number of delistings or picks: each club drafts up to the 45 cap, approved
-  LTIL players not counted (`team_quotas`, `team_list_size`). The board is
-  built in pick order and then `trim_to_quota` keeps each club's first N
-  slots, so later rounds run with only the clubs that still have room.
-  Traded and added picks count toward the same N. Before the start the room
-  rebuilds a scheduled board whenever it no longer matches the lists
-  (`sync_scheduled_board`, on the draft page load); `start_draft` rebuilds
-  it once more and shuts delists and trades. A PASS leaves the spot open for
-  an SSP signing after the draft (the pool opens when the draft completes);
-  the pass dialog also offers "pass all remaining picks" (`pass_pick(rest=True)`).
-  This replaces the 2026-11-04 rule (fixed rounds, full clubs auto-passed).
+- **Draft picks = open list spots, and the board is LIVE (Lucas, 2026-12-01:
+  "it needs to be dynamic ... once passed they have no further picks, order
+  reshuffles").** Each club drafts up to the 45 cap, approved LTIL players
+  not counted (`team_quotas`, `team_list_size`); no set number of delists or
+  picks. ONE function lays out everything still to come:
+  `draft_live.rebalance(session)`. It reads the lists as they are now, the
+  picks made and the passes, takes the year's plan (`build_slots`: reverse
+  ladder, traded and added picks), keeps each club's first N slots
+  (`trim_to_quota`, N = picks made + open spots, or picks made if it passed),
+  rewrites only the slots to come and renumbers. Selections are numbered 1,
+  2, 3 with no gaps; a pass takes no number (it shows the number of the
+  selection after it), so rows are ordered by `ordered_rows()` and the
+  client keys and sorts by `seq`, never by `pick_number`. A PASS ENDS THE
+  CLUB'S DRAFT: no more picks, the order closes up, its open spots stay for
+  SSP signings (the pool opens when the draft completes). Undo of a pass gives
+  the picks back. It runs: before the start on every room load, state read
+  (the room polls every 20s while scheduled) and socket join
+  (`sync_scheduled_board`, writes only if something moved); at the start;
+  after every pick, pass, undo and auto-pick (`_resolve_caps_and_completion`
+  delegates to it for real supplemental drafts). So a delisting, trade or
+  LTIL re-jigs the board before the draft, and one during it shows after the
+  next pick. Every pick and pass carries the slot the coach saw
+  (`expected_pick_id`; the client sends `pick_id`): a late click or a timer
+  firing after a pick is refused with `MOVED_ON`, never lands on the next
+  club. The clock never stalls: `sockets/draft_events._on_timeout` is the one
+  timeout path (both tick loops and restart recovery); auto-pick takes the
+  queue, then the best available, and passes if the club is full or nobody is
+  left; the room always moves on. Supplemental drafts lock no positions
+  (`_supplemental_needs`: the chips show the list by position, list size and
+  picks left). End early deletes unused slots instead of writing passes.
+  Tests: `tests/test_draft_open_spots.py`. Live proof (two coaches, short
+  timer, throwaway copy): `_mobtest/flow_draft_night.mjs`.
 - **The left rail is labelled** (icon over word, 84px). The wider rail takes
   room from tables: pool, former players and the draft table drop columns by
   `nth-child` at 1500, 1300, 1180 and 1080px. Check 1280, 1122 and 1024 wide
@@ -668,7 +687,7 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
 
 ## Test baseline
 
-`python -m pytest -q` -> **61 passed** as of 2026-11-24. The five that failed
+`python -m pytest -q` -> **121 passed** as of 2026-12-01. The five that failed
 for months were stale tests, not bugs: the seed left every player on the
 bench (a roster row with no `position_code` scores nothing), one test built a
 draw by accident, two called a live-scores route removed as dead code (the

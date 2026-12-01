@@ -424,6 +424,8 @@ def api_draft_state(league_id):
     session = _get_active_draft_session(league_id)
     if not session:
         return jsonify({"error": "No draft session"}), 404
+    from models.draft_live import sync_scheduled_board
+    sync_scheduled_board(session)
     return jsonify(get_draft_state(session.id))
 
 

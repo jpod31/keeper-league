@@ -64,6 +64,8 @@ def register_draft_events(socketio):
 
             session = _get_active_session(league_id)
             if session:
+                from models.draft_live import sync_scheduled_board
+                sync_scheduled_board(session)
                 # If draft is in_progress but timer isn't running (e.g. after server restart),
                 # recover from persisted deadline or start a fresh timer
                 if session.status == "in_progress" and not _timers.get(session.id, {}).get("running"):
@@ -119,7 +121,10 @@ def register_draft_events(socketio):
                 emit("error", {"message": "It's not your turn to pick"})
                 return
 
-            pick, error = make_pick(session.id, player_id)
+            # The slot on the clock when he chose, so a pick can never land on
+            # the next club if the timer or another pick got there first.
+            pick, error = make_pick(session.id, player_id,
+                                    expected_pick_id=data.get("pick_id") or state.get("current_pick_id"))
             if error:
                 emit("error", {"message": error})
                 return
@@ -197,7 +202,8 @@ def register_draft_events(socketio):
                 emit("error", {"message": "It's not your turn to pick"})
                 return
 
-            pick, error = pass_pick(session.id, rest=bool(data.get("rest")))
+            pick, error = pass_pick(session.id,
+                                    expected_pick_id=data.get("pick_id") or state.get("current_pick_id"))
             if error:
                 emit("error", {"message": error})
                 return
@@ -225,7 +231,7 @@ def register_draft_events(socketio):
             db.session.add(DraftChatMessage(
                 draft_session_id=session.id, user_id=0,
                 team_name=None,
-                message=("%s passed on the rest of their picks" if data.get("rest") else "%s passed") % pick_data["team_name"],
+                message="%s passed and has no more picks" % pick_data["team_name"],
                 is_system=True,
             ))
             db.session.commit()
@@ -530,40 +536,9 @@ def _start_timer(socketio, session_id, league_id):
                 socketio.emit("timer_tick", {"remaining": remaining}, namespace="/draft", room=room)
 
                 if remaining <= 0:
-                    # Auto-pick on timeout
                     _timers[session_id]["running"] = False
                     with app.app_context():
-                        sess = db.session.get(DraftSession, session_id)
-                        if sess and sess.status == "in_progress":
-                            state = get_draft_state(session_id)
-                            if state and state.get("current_team_id"):
-                                pick, error = auto_pick(session_id, state["current_team_id"])
-                                if pick and not error:
-                                    pick_data = {
-                                        "pick_number": pick.pick_number,
-                                        "round": pick.draft_round,
-                                        "team_id": pick.team_id,
-                                        "team_name": pick.team.name if pick.team else "Unknown",
-                                        "player_id": pick.player_id,
-                                        "player_name": pick.player.name if pick.player else "Unknown",
-                                        "player_position": pick.player.position if pick.player else "",
-                                        "player_afl_team": pick.player.afl_team if pick.player else "",
-                                        "player_rating": pick.player.rating if pick.player else None,
-                                        "player_potential": pick.player.potential if pick.player else None,
-                                        "player_age": pick.player.age if pick.player else None,
-                                        "is_auto_pick": True,
-                                    }
-                                    socketio.emit("pick_made", pick_data, namespace="/draft", room=room)
-
-                                    new_state = get_draft_state(session_id)
-                                    if new_state["status"] == "completed":
-                                        _cleanup_timer(session_id)
-                                        socketio.emit("draft_completed", new_state,
-                                                      namespace="/draft", room=room)
-                                    else:
-                                        socketio.emit("draft_state", new_state,
-                                                      namespace="/draft", room=room)
-                                        _start_timer(socketio, session_id, league_id)
+                        _on_timeout(socketio, session_id, league_id)
                     return
 
                 socketio.sleep(1)
@@ -621,44 +596,15 @@ def _recover_timer(socketio, session_id, league_id):
     remaining = int((session.pick_deadline - datetime.utcnow()).total_seconds())
 
     if remaining <= 0:
-        # Deadline already passed — trigger auto-pick
-        from models.draft_live import get_draft_state, auto_pick
-        state = get_draft_state(session_id)
-        if state and state.get("current_team_id"):
-            from flask import current_app
-            app = current_app._get_current_object()
-            pick, error = auto_pick(session_id, state["current_team_id"])
-            if pick and not error:
-                room = f"draft_{league_id}"
-                pick_data = {
-                    "pick_number": pick.pick_number,
-                    "round": pick.draft_round,
-                    "team_id": pick.team_id,
-                    "team_name": pick.team.name if pick.team else "Unknown",
-                    "player_id": pick.player_id,
-                    "player_name": pick.player.name if pick.player else "Unknown",
-                    "player_position": pick.player.position if pick.player else "",
-                    "player_afl_team": pick.player.afl_team if pick.player else "",
-                    "player_rating": pick.player.rating if pick.player else None,
-                    "player_potential": pick.player.potential if pick.player else None,
-                    "player_age": pick.player.age if pick.player else None,
-                    "is_auto_pick": True,
-                }
-                socketio.emit("pick_made", pick_data, namespace="/draft", room=room)
-                new_state = get_draft_state(session_id)
-                if new_state["status"] == "completed":
-                    _cleanup_timer(session_id)
-                    socketio.emit("draft_completed", new_state, namespace="/draft", room=room)
-                else:
-                    socketio.emit("draft_state", new_state, namespace="/draft", room=room)
-                    _start_timer(socketio, session_id, league_id)
+        # Deadline passed while the server was down: act on it now.
+        _on_timeout(socketio, session_id, league_id)
         return
 
     # Deadline still in the future — restart the timer with remaining seconds
     from flask import current_app
     app = current_app._get_current_object()
 
-    gen = 1
+    gen = _timers.get(session_id, {}).get("generation", 0) + 1
     _timers[session_id] = {
         "remaining": remaining,
         "deadline": time.monotonic() + remaining,
@@ -680,35 +626,7 @@ def _recover_timer(socketio, session_id, league_id):
                 if rem <= 0:
                     _timers[session_id]["running"] = False
                     with app.app_context():
-                        from models.draft_live import get_draft_state, auto_pick
-                        sess = db.session.get(DraftSession, session_id)
-                        if sess and sess.status == "in_progress":
-                            state = get_draft_state(session_id)
-                            if state and state.get("current_team_id"):
-                                pick, error = auto_pick(session_id, state["current_team_id"])
-                                if pick and not error:
-                                    pick_data = {
-                                        "pick_number": pick.pick_number,
-                                        "round": pick.draft_round,
-                                        "team_id": pick.team_id,
-                                        "team_name": pick.team.name if pick.team else "Unknown",
-                                        "player_id": pick.player_id,
-                                        "player_name": pick.player.name if pick.player else "Unknown",
-                                        "player_position": pick.player.position if pick.player else "",
-                                        "player_afl_team": pick.player.afl_team if pick.player else "",
-                                        "player_rating": pick.player.rating if pick.player else None,
-                                        "player_potential": pick.player.potential if pick.player else None,
-                                        "player_age": pick.player.age if pick.player else None,
-                                        "is_auto_pick": True,
-                                    }
-                                    socketio.emit("pick_made", pick_data, namespace="/draft", room=room)
-                                    new_state = get_draft_state(session_id)
-                                    if new_state["status"] == "completed":
-                                        _cleanup_timer(session_id)
-                                        socketio.emit("draft_completed", new_state, namespace="/draft", room=room)
-                                    else:
-                                        socketio.emit("draft_state", new_state, namespace="/draft", room=room)
-                                        _start_timer(socketio, session_id, league_id)
+                        _on_timeout(socketio, session_id, league_id)
                     return
                 socketio.sleep(1)
         except Exception:
@@ -716,3 +634,53 @@ def _recover_timer(socketio, session_id, league_id):
             _timers.pop(session_id, None)
 
     socketio.start_background_task(tick)
+
+
+def _on_timeout(socketio, session_id, league_id):
+    """The clock ran out: auto-pick for the club on it (its queue, then the
+    best available; a pass if it is full or nobody is left), then always
+    move the room on. Never leaves the draft sitting at 0."""
+    room = f"draft_{league_id}"
+    sess = db.session.get(DraftSession, session_id)
+    if not sess or sess.status != "in_progress":
+        return
+    state = get_draft_state(session_id)
+    if state and state.get("current_team_id"):
+        try:
+            pick, error = auto_pick(session_id, state["current_team_id"],
+                                    expected_pick_id=state.get("current_pick_id"))
+        except Exception:
+            logger.exception("auto_pick failed for session %s", session_id)
+            db.session.rollback()
+            pick, error = None, "auto-pick failed"
+        if pick and not error:
+            socketio.emit("pick_made", {
+                "pick_number": pick.pick_number,
+                "round": pick.draft_round,
+                "team_id": pick.team_id,
+                "team_name": pick.team.name if pick.team else "Unknown",
+                "player_id": pick.player_id,
+                "player_name": pick.player.name if pick.player else None,
+                "player_position": pick.player.position if pick.player else "",
+                "player_afl_team": pick.player.afl_team if pick.player else "",
+                "player_rating": pick.player.rating if pick.player else None,
+                "player_potential": pick.player.potential if pick.player else None,
+                "player_age": pick.player.age if pick.player else None,
+                "is_auto_pick": True,
+                "is_pass": bool(pick.is_pass),
+            }, namespace="/draft", room=room)
+            if pick.is_pass:
+                db.session.add(DraftChatMessage(
+                    draft_session_id=session_id, user_id=0, team_name=None, is_system=True,
+                    message="%s ran out of time with nobody left to take, so passed" % (pick.team.name if pick.team else "A club")))
+                db.session.commit()
+        elif error:
+            logger.warning("timeout for session %s: %s", session_id, error)
+    new_state = get_draft_state(session_id)
+    if new_state["status"] == "completed":
+        _cleanup_timer(session_id)
+        socketio.emit("draft_completed", new_state, namespace="/draft", room=room)
+    else:
+        socketio.emit("draft_state", new_state, namespace="/draft", room=room)
+        if new_state["status"] == "in_progress":
+            _start_timer(socketio, session_id, league_id)

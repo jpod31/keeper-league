@@ -42,6 +42,11 @@ def _resolve_caps_and_completion(session):
     No-op for initial drafts (total_rounds == squad_size already bounds them)
     and mocks (no real rosters), so their behaviour is unchanged.
     """
+    if is_dynamic(session):
+        # The board follows the lists: a full club or one that passed simply
+        # has no more slots. Done when nothing is left to come.
+        rebalance(session)
+        return slots_to_come(session.id) == 0
     if session.is_mock or session.draft_round_type != "supplemental":
         # Original rule: complete only when every slot is picked/passed.
         remaining = (
@@ -168,56 +173,160 @@ def supplemental_slots(league):
     return plan["draft_style"], total_rounds, slots
 
 
-def _slot_key(slots):
-    return [(s["round"], s["team_id"], s["original_team_id"], s["label"]) for s in slots]
+def is_dynamic(session):
+    """A real supplemental draft: its board follows the lists. Mocks and the
+    initial draft keep their fixed boards."""
+    return bool(session) and not session.is_mock and session.draft_round_type == "supplemental"
+
+
+def _row_key(r):
+    # A pass shares its number with the selection after it (passes do not use
+    # up a number), and it came first.
+    return (r.pick_number, 0 if r.is_pass else 1, r.id or 0)
+
+
+def ordered_rows(session_id):
+    """(resolved, to_come): made picks and passes in the order they happened,
+    then the slots still to come in pick order."""
+    rows = DraftPick.query.filter_by(draft_session_id=session_id).all()
+    resolved = sorted((r for r in rows if r.player_id is not None or r.is_pass), key=_row_key)
+    to_come = sorted((r for r in rows if r.player_id is None and not r.is_pass), key=_row_key)
+    return resolved, to_come
+
+
+def _plan_to_come(session, league, resolved):
+    """The slots still to come, in order, from how things stand right now.
+
+    Each club drafts until its list is full (its open spots now, the players it
+    has already taken this draft are on its list). A club that has passed has
+    no more picks. The order is the year's plan (reverse ladder, traded and
+    added picks), each club using its own earliest slots: the slots it has
+    already used are the first ones it had, the rest follow.
+    """
+    from models.database import SeasonConfig
+    from models.draft_picks import read_plan, build_slots
+
+    quotas = team_quotas(league)
+    done, passed = {}, set()
+    for r in resolved:
+        done[r.team_id] = done.get(r.team_id, 0) + 1
+        if r.is_pass:
+            passed.add(r.team_id)
+    wanted = {tid: done.get(tid, 0) + (0 if tid in passed else open_spots)
+              for tid, open_spots in quotas.items()}
+    if not any(wanted.values()):
+        return [], None
+
+    plan = read_plan(SeasonConfig.query.filter_by(
+        league_id=league.id, year=league.season_year).first())
+    offseason = status_after_draft(league) == "offseason"
+    comp_rounds = [c["round"] for c in plan["draft_compensation"]] if offseason else []
+    need = max(wanted.values())
+    rounds = max([need] + comp_rounds)
+    # A club that traded picks away needs extra rounds to reach its number.
+    while True:
+        slots = build_slots(league.id, league.season_year, plan, rounds, offseason)
+        have = {}
+        for s in slots:
+            have[s["team_id"]] = have.get(s["team_id"], 0) + 1
+        if all(have.get(t, 0) >= w for t, w in wanted.items()) or rounds >= need + 12:
+            break
+        rounds += 1
+
+    used = {}
+    to_come = []
+    for s in trim_to_quota(slots, wanted):
+        t = s["team_id"]
+        used[t] = used.get(t, 0) + 1
+        if used[t] > done.get(t, 0):
+            to_come.append(s)
+    return to_come, plan["draft_style"]
+
+
+def rebalance(session):
+    """Bring a live (or scheduled) supplemental draft's board into line with
+    the lists, the passes and the picks made. Rewrites only the slots still to
+    come, then numbers every row: selections count 1, 2, 3...; a pass takes
+    no number (it shows the number of the selection after it).
+
+    The caller holds _pick_lock and commits. Returns True if anything moved.
+    """
+    if not is_dynamic(session) or session.status not in ("scheduled", "in_progress", "paused"):
+        return False
+    league = db.session.get(League, session.league_id)
+    if not league:
+        return False
+    db.session.flush()   # a pick just made must count on its club's list
+    if session.status == "scheduled":
+        from models.draft_picks import ensure_future_picks
+        ensure_future_picks(league.id)
+
+    resolved, rows = ordered_rows(session.id)
+    before = [(r.id, r.pick_number, r.draft_round, r.team_id, r.original_team_id, r.label)
+              for r in resolved + rows]
+    plan, style = _plan_to_come(session, league, resolved)
+
+    kept = []
+    for i, slot in enumerate(plan):
+        if i < len(rows):
+            row = rows[i]
+        else:
+            row = DraftPick(draft_session_id=session.id, pick_number=0, draft_round=slot["round"],
+                            team_id=slot["team_id"])
+            db.session.add(row)
+        row.draft_round = slot["round"]
+        row.team_id = slot["team_id"]
+        row.original_team_id = slot["original_team_id"]
+        row.label = slot["label"]
+        kept.append(row)
+    for row in rows[len(plan):]:
+        db.session.delete(row)
+
+    n = 0
+    for r in resolved:
+        if r.is_pass:
+            r.pick_number = n + 1
+        else:
+            n += 1
+            r.pick_number = n
+    for row in kept:
+        n += 1
+        row.pick_number = n
+    db.session.flush()
+
+    rounds = [r.draft_round for r in resolved] + [r.draft_round for r in kept]
+    session.total_rounds = max(rounds) if rounds else 0
+    if session.status == "scheduled" and style:
+        session.draft_type = style
+    after = [(r.id, r.pick_number, r.draft_round, r.team_id, r.original_team_id, r.label)
+             for r in resolved + kept]
+    return before != after
+
+
+def slots_to_come(session_id):
+    return (DraftPick.query.filter_by(draft_session_id=session_id, player_id=None)
+            .filter(DraftPick.is_pass == False).count())
 
 
 def sync_scheduled_board(session):
-    """A scheduled (not started) supplemental draft follows the lists as they
-    move: a delisting, a trade or an LTIL changes how many picks a club has,
-    so the board is rebuilt when, and only when, it no longer matches.
-    Returns True if it changed. Commits."""
-    if (not session or session.is_mock or session.status != "scheduled"
-            or session.draft_round_type != "supplemental"):
+    """Before the start, the board follows the lists: a delisting, a trade
+    or an LTIL changes how many picks a club has and where. Called whenever
+    the room or its state is loaded. Writes only when something moved."""
+    if not is_dynamic(session) or session.status != "scheduled":
         return False
     with _pick_lock:
-        league = db.session.get(League, session.league_id)
-        _, _, slots = supplemental_slots(league)
-        have = DraftPick.query.filter_by(draft_session_id=session.id).order_by(DraftPick.pick_number).all()
-        current = [(p.draft_round, p.team_id, p.original_team_id, p.label) for p in have]
-        if not slots or current == _slot_key(slots):
-            return False
-        changed = refresh_supplemental_slots(session)
+        db.session.refresh(session)
+        changed = rebalance(session)
         if changed:
             db.session.commit()
+        else:
+            db.session.rollback()
         return changed
 
 
 def refresh_supplemental_slots(session):
-    """Rebuild a not-yet-started supplemental draft's board from today's lists
-    and pick ownership. No-op once a pick has been made."""
-    made = DraftPick.query.filter_by(draft_session_id=session.id).filter(
-        db.or_(DraftPick.player_id.isnot(None), DraftPick.is_pass == True)).first()
-    if made:
-        return False
-    league = db.session.get(League, session.league_id)
-    draft_type, total_rounds, slots = supplemental_slots(league)
-    if not slots:
-        return False
-    # "fetch" also drops the old slots from the session, so the new ones
-    # (which reuse their ids) don't collide with stale objects.
-    DraftPick.query.filter_by(draft_session_id=session.id).delete(synchronize_session="fetch")
-    db.session.flush()
-    session.draft_type = draft_type
-    session.total_rounds = total_rounds
-    for pick_number, slot in enumerate(slots, 1):
-        db.session.add(DraftPick(
-            draft_session_id=session.id, pick_number=pick_number,
-            draft_round=slot["round"], team_id=slot["team_id"],
-            original_team_id=slot["original_team_id"], label=slot["label"],
-        ))
-    db.session.flush()
-    return True
+    """Kept for callers: rebuild the board from today's lists."""
+    return rebalance(session)
 
 
 def create_draft_session(league_id, supplemental=False, total_rounds_override=None,
@@ -330,8 +439,10 @@ def get_draft_state(session_id):
     if not session:
         return None
 
-    picks = DraftPick.query.filter_by(draft_session_id=session_id).order_by(DraftPick.pick_number).all()
-    current_pick = next((p for p in picks if p.player_id is None and not p.is_pass), None)
+    resolved, to_come = ordered_rows(session_id)
+    picks = resolved + to_come          # draft order; seq = place in it
+    seq_of = {p.id: i + 1 for i, p in enumerate(picks)}
+    current_pick = to_come[0] if to_come else None
 
     # Get teams
     teams = FantasyTeam.query.filter_by(league_id=session.league_id).order_by(FantasyTeam.draft_order).all()
@@ -370,26 +481,30 @@ def get_draft_state(session_id):
         "pick_timer_secs": session.pick_timer_secs,
         "timer_remaining": timer_remaining,
         "current_pick": current_pick.pick_number if current_pick else None,
+        "current_pick_id": current_pick.id if current_pick else None,
+        "current_seq": seq_of[current_pick.id] if current_pick else None,
         "current_round": current_pick.draft_round if current_pick else session.total_rounds,
         "current_team_id": current_pick.team_id if current_pick else None,
         "current_team_name": current_pick.team.name if current_pick else None,
         "current_via_team_name": _via(current_pick) if current_pick else None,
         "current_label": current_pick.label if current_pick else None,
         "total_rounds": session.total_rounds,
-        "total_picks": len(picks),
-        "picks_made": len([p for p in picks if p.player_id is not None or p.is_pass]),
+        # Selections only: a pass is not a pick.
+        "total_picks": len([p for p in picks if not p.is_pass]),
+        "picks_made": len([p for p in resolved if p.player_id is not None]),
         "teams": [{"id": t.id, "name": t.name, "owner_id": t.owner_id,
                     "logo": t.logo_url, "accent": team_accent(t),
                     "draft_order": order_of.get(t.id, t.draft_order)} for t in teams],
         # Every slot still to come, in order: the strip shows who is next and
         # the draft board draws every empty slot.
         "upcoming": [
-            {"pick_number": p.pick_number, "round": p.draft_round, "team_id": p.team_id,
-             "via_team_name": _via(p), "label": p.label}
-            for p in picks if p.player_id is None and not p.is_pass
+            {"seq": seq_of[p.id], "pick_number": p.pick_number, "round": p.draft_round,
+             "team_id": p.team_id, "via_team_name": _via(p), "label": p.label}
+            for p in to_come
         ],
         "pick_history": [
             {
+                "seq": seq_of[p.id],
                 "pick_number": p.pick_number,
                 "round": p.draft_round,
                 "team_id": p.team_id,
@@ -407,7 +522,7 @@ def get_draft_state(session_id):
                 "is_auto_pick": p.is_auto_pick,
                 "is_pass": p.is_pass,
             }
-            for p in picks if p.player_id is not None or p.is_pass
+            for p in resolved
         ],
         "picked_player_ids": list(picked_ids),
     }
@@ -415,6 +530,11 @@ def get_draft_state(session_id):
 
 def start_draft(session_id):
     """Move draft status to in_progress."""
+    with _pick_lock:
+        return _start_draft(session_id)
+
+
+def _start_draft(session_id):
     session = db.session.get(DraftSession, session_id)
     if not session:
         return None, "Session not found."
@@ -471,8 +591,20 @@ def resume_draft(session_id):
     return session, None
 
 
-def make_pick(session_id, player_id, is_auto=False):
+def current_slot(session_id):
+    """The slot on the clock: first still to come in pick order."""
+    _, to_come = ordered_rows(session_id)
+    return to_come[0] if to_come else None
+
+
+MOVED_ON = "That pick has already been made. The board has moved on."
+
+
+def make_pick(session_id, player_id, is_auto=False, expected_pick_id=None):
     """Make a draft pick. Thread-safe with lock.
+    expected_pick_id: the slot the caller saw on the clock. If the board has
+    moved on since (another pick landed, the timer fired), nothing happens,
+    so a player can never land on the wrong club.
     Returns (pick, None) on success or (None, error_msg) on failure.
     """
     with _pick_lock:
@@ -484,16 +616,11 @@ def make_pick(session_id, player_id, is_auto=False):
         if session.status != "in_progress":
             return None, "Draft is not in progress."
 
-        # Find current pick (first unpicked, not passed)
-        current_pick = (
-            DraftPick.query
-            .filter_by(draft_session_id=session_id, player_id=None)
-            .filter(DraftPick.is_pass == False)
-            .order_by(DraftPick.pick_number)
-            .first()
-        )
+        current_pick = current_slot(session_id)
         if not current_pick:
             return None, "All picks have been made."
+        if expected_pick_id is not None and current_pick.id != expected_pick_id:
+            return None, MOVED_ON
 
         # Squad cap: a team at its 45-man limit (excl. LTIL) cannot add more.
         if not session.is_mock and session.draft_round_type == "supplemental":
@@ -606,14 +733,9 @@ def undo_pick(session_id):
         if not session or session.status not in ("in_progress", "paused"):
             return None, "Draft is not active."
 
-        # Find the last completed pick
-        last_pick = (
-            DraftPick.query
-            .filter_by(draft_session_id=session_id)
-            .filter(db.or_(DraftPick.player_id.isnot(None), DraftPick.is_pass == True))
-            .order_by(DraftPick.pick_number.desc())
-            .first()
-        )
+        # The last pick or pass made
+        resolved, _ = ordered_rows(session_id)
+        last_pick = resolved[-1] if resolved else None
         if not last_pick:
             return None, "No picks to undo."
 
@@ -636,17 +758,22 @@ def undo_pick(session_id):
         last_pick.is_auto_pick = False
         last_pick.is_pass = False
         last_pick.picked_at = None
+        number = last_pick.pick_number
 
+        # The club gets its slot back, and a pass undone gives it back the
+        # rest of its picks: the board is laid out again.
+        rebalance(session)
         db.session.commit()
-        return {"pick_number": last_pick.pick_number, "player_name": player_name,
+        return {"pick_number": number, "player_name": player_name,
                 "team_name": team_name}, None
 
 
-def pass_pick(session_id, rest=False):
+def pass_pick(session_id, rest=False, expected_pick_id=None):
     """Pass on the current pick (supplemental drafts only).
     Marks the pick as passed (no player selected) and advances to next pick.
-    The list spot stays open, for an SSP signing once the draft is over.
-    rest=True passes every pick the club has left in this draft as well.
+    In a supplemental draft a pass ENDS the club's draft: it has no more
+    picks, the order closes up behind it, and its open list spots stay open
+    for SSP signings once the draft is over. (rest is ignored there.)
     Returns (pick, None) on success or (None, error_msg) on failure.
     """
     with _pick_lock:
@@ -657,21 +784,16 @@ def pass_pick(session_id, rest=False):
         if session.draft_round_type != "supplemental":
             return None, "Passing is only allowed in supplemental drafts."
 
-        # Find current pick (first unpicked and not passed)
-        current_pick = (
-            DraftPick.query
-            .filter_by(draft_session_id=session_id, player_id=None)
-            .filter(DraftPick.is_pass == False)
-            .order_by(DraftPick.pick_number)
-            .first()
-        )
+        current_pick = current_slot(session_id)
         if not current_pick:
             return None, "All picks have been made."
+        if expected_pick_id is not None and current_pick.id != expected_pick_id:
+            return None, MOVED_ON
 
         # Mark as passed
         current_pick.is_pass = True
         current_pick.picked_at = datetime.now(timezone.utc)
-        if rest:
+        if rest and not is_dynamic(session):
             for later in DraftPick.query.filter_by(
                     draft_session_id=session_id, team_id=current_pick.team_id, player_id=None
             ).filter(DraftPick.is_pass == False, DraftPick.id != current_pick.id).all():
@@ -727,8 +849,11 @@ def end_draft(session_id):
         )
         now = datetime.now(timezone.utc)
         for pick in remaining_picks:
-            pick.is_pass = True
-            pick.picked_at = now
+            if is_dynamic(session):
+                db.session.delete(pick)   # never used, not a club's pass
+            else:
+                pick.is_pass = True
+                pick.picked_at = now
 
         session.status = "completed"
         session.completed_at = now
@@ -753,6 +878,10 @@ def get_position_needs(league_id, session_id, team_id):
     A position is blocked when picking another player of that position would make it
     impossible to fill all required roster slots.
     """
+    session = db.session.get(DraftSession, session_id)
+    if is_dynamic(session):
+        return _supplemental_needs(session, team_id)
+
     slots = LeaguePositionSlot.query.filter_by(league_id=league_id).all()
 
     # Sum required per position (on-field + position-specific bench, not flex/reserves)
@@ -793,7 +922,6 @@ def get_position_needs(league_id, session_id, team_id):
     total_mandatory = sum(needs.values())
 
     # Remaining picks for this team
-    session = db.session.get(DraftSession, session_id)
     remaining_picks = (session.total_rounds if session else 0) - len(picks)
 
     # Determine blocked positions
@@ -816,6 +944,36 @@ def get_position_needs(league_id, session_id, team_id):
     }
 
 
+def _supplemental_needs(session, team_id):
+    """A supplemental draft tops up a list that is already ~40 strong, so no
+    position is ever locked (the team-sheet minimums are for building a side
+    from nothing). What a coach needs to see: his list by position and how
+    many picks he has left."""
+    league = db.session.get(League, session.league_id)
+    ltil_ids = {
+        lt.player_id for lt in LongTermInjury.query.filter_by(
+            team_id=team_id, removed_at=None, year=league.season_year, status="approved").all()
+    }
+    by_pos = {"DEF": 0, "MID": 0, "FWD": 0, "RUC": 0}
+    north = 0
+    for r in FantasyRoster.query.filter_by(team_id=team_id, is_active=True).all():
+        if r.player_id in ltil_ids or not r.player:
+            continue
+        primary = (r.player.position or "").split("/")[0].upper()
+        if primary in by_pos:
+            by_pos[primary] += 1
+        if r.player.afl_team == "North Melbourne":
+            north += 1
+    left = (DraftPick.query.filter_by(draft_session_id=session.id, team_id=team_id, player_id=None)
+            .filter(DraftPick.is_pass == False).count())
+    return {
+        "required": {}, "drafted": {}, "needs": {}, "flex_count": 0, "total_mandatory": 0,
+        "remaining_picks": left, "blocked_positions": [], "north_count": north,
+        "list_by_pos": by_pos, "list_size": team_list_size(league, team_id),
+        "squad_size": league.squad_size or 0, "picks_left": left,
+    }
+
+
 def _player_position_allowed(player, blocked_positions):
     """Check if a player can be drafted given blocked positions.
 
@@ -830,7 +988,7 @@ def _player_position_allowed(player, blocked_positions):
     return any(pos not in blocked_positions for pos in positions)
 
 
-def auto_pick(session_id, team_id):
+def auto_pick(session_id, team_id, expected_pick_id=None):
     """Auto-pick for a team: use their queue first, then highest-ranked available player.
     Respects position limits — won't pick a position that would make it impossible
     to fill required roster slots.
@@ -844,7 +1002,7 @@ def auto_pick(session_id, team_id):
     if not session.is_mock and session.draft_round_type == "supplemental":
         league = db.session.get(League, session.league_id)
         if league and team_is_full(league, team_id):
-            return pass_pick(session_id)
+            return pass_pick(session_id, expected_pick_id=expected_pick_id)
 
     # Get position constraints
     pos_needs = get_position_needs(session.league_id, session_id, team_id)
@@ -880,7 +1038,8 @@ def auto_pick(session_id, team_id):
         if queue_entry.player_id not in unavailable:
             player = db.session.get(AflPlayer, queue_entry.player_id)
             if player and _player_position_allowed(player, blocked):
-                return make_pick(session_id, queue_entry.player_id, is_auto=True)
+                return make_pick(session_id, queue_entry.player_id, is_auto=True,
+                                 expected_pick_id=expected_pick_id)
 
     # Fallback: highest draft_score available player respecting position limits
     query = AflPlayer.query.filter(AflPlayer.listed())
@@ -890,12 +1049,15 @@ def auto_pick(session_id, team_id):
 
     for player in candidates:
         if _player_position_allowed(player, blocked):
-            return make_pick(session_id, player.id, is_auto=True)
+            return make_pick(session_id, player.id, is_auto=True, expected_pick_id=expected_pick_id)
 
     # If all blocked, fall back to any player (shouldn't happen in practice)
     if candidates:
-        return make_pick(session_id, candidates[0].id, is_auto=True)
+        return make_pick(session_id, candidates[0].id, is_auto=True, expected_pick_id=expected_pick_id)
 
+    # Nobody left to take: pass, so the clock never stalls on this club.
+    if session.draft_round_type == "supplemental":
+        return pass_pick(session_id, expected_pick_id=expected_pick_id)
     return None, "No players available for auto-pick."
 
 

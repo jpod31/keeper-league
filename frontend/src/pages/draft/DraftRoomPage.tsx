@@ -16,6 +16,7 @@ import { useWide } from '../../hooks/useWide'
 import { usePageState } from '../../lib/pageMemory'
 
 interface PickHistoryEntry {
+  seq?: number
   pick_number: number
   round: number
   team_id: number
@@ -43,6 +44,8 @@ interface DraftState {
   pick_timer_secs: number
   timer_remaining: number | null
   current_pick: number | null
+  current_pick_id?: number | null
+  current_seq?: number | null
   current_round: number | null
   current_team_id: number | null
   current_team_name: string | null
@@ -53,7 +56,7 @@ interface DraftState {
   picks_made: number
   teams: { id: number; name: string; owner_id: number; draft_order: number; logo?: string | null; accent?: string }[]
   /** Slots still to come, in order. */
-  upcoming?: { pick_number: number; round: number; team_id: number; via_team_name?: string | null; label?: string | null }[]
+  upcoming?: { seq: number; pick_number: number; round: number; team_id: number; via_team_name?: string | null; label?: string | null }[]
   pick_history: PickHistoryEntry[]
   picked_player_ids: number[]
 }
@@ -99,6 +102,11 @@ interface PositionNeeds {
   needs: Record<string, number>
   blocked_positions: string[]
   north_count: number
+  // supplemental draft: the club's list, and picks it has left
+  list_by_pos?: Record<string, number>
+  list_size?: number
+  squad_size?: number
+  picks_left?: number
 }
 
 interface ChatMessage {
@@ -724,6 +732,21 @@ function DraftRoomPageInner() {
     return () => { window.removeEventListener('scroll', queue); window.removeEventListener('resize', queue); if (raf) cancelAnimationFrame(raf) }
   }, [wide, pin, loading, data])
 
+  // Before the start the board follows the lists (a delisting or trade
+  // changes who has how many picks). The server rebuilds it on each state
+  // read, so the room re-reads every 20 seconds until the draft starts.
+  const scheduledNow = state?.status === 'scheduled'
+  useEffect(() => {
+    if (!scheduledNow) return
+    const t = window.setInterval(() => {
+      fetch(`/leagues/${leagueId}/draft/api/state`, { credentials: 'same-origin' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && d.status) setState(d as DraftState) })
+        .catch(() => {})
+    }, 20000)
+    return () => window.clearInterval(t)
+  }, [scheduledNow, leagueId])
+
   // Socket
   const { socket, state: connState } = useSocket({
     namespace: '/draft',
@@ -737,18 +760,15 @@ function DraftRoomPageInner() {
       },
       pick_made: p => {
         const pick = p as PickHistoryEntry
+        // The numbered board comes with the draft_state that follows; here the
+        // player only drops out of the list at once.
         setState(prev => {
-          if (!prev) return prev
-          return {
-            ...prev,
-            pick_history: [pick, ...prev.pick_history],
-            picks_made: prev.picks_made + 1,
-            picked_player_ids: pick.player_id ? [...prev.picked_player_ids, pick.player_id] : prev.picked_player_ids,
-          }
+          if (!prev || !pick.player_id) return prev
+          return { ...prev, picked_player_ids: [...prev.picked_player_ids, pick.player_id] }
         })
         setChatMessages(prev => [...prev, {
           team_name: pick.team_name,
-          message: pick.is_pass ? `${pick.team_name} passed` : `${pick.team_name} drafted ${pick.player_name}`,
+          message: pick.is_pass ? `${pick.team_name} passed and has no more picks` : `${pick.team_name} drafted ${pick.player_name}`,
           is_system: true,
         }])
         // He is gone, so he comes out of everyone's queue on screen too.
@@ -848,12 +868,12 @@ function DraftRoomPageInner() {
 
   function confirmPick() {
     if (pendingPickId == null || !socket) return
-    socket.emit('make_pick', { league_id: Number(leagueId), player_id: pendingPickId })
+    socket.emit('make_pick', { league_id: Number(leagueId), player_id: pendingPickId, pick_id: state?.current_pick_id ?? null })
     setPendingPickId(null)
   }
 
-  function confirmPass(rest = false) {
-    socket?.emit('pass_pick', { league_id: Number(leagueId), rest })
+  function confirmPass() {
+    socket?.emit('pass_pick', { league_id: Number(leagueId), pick_id: state?.current_pick_id ?? null })
     setShowPassModal(false)
   }
 
@@ -976,13 +996,15 @@ function DraftRoomPageInner() {
   const bannerCompleted = state.status === 'completed'
 
   // Every slot of the draft, made or to come, for the board and the clubs view.
+  // Keyed by seq (place in the draft order): a pass shares its number with
+  // the selection after it, because passes do not use up a number.
   const slotMap = new Map<number, BoardSlot>()
-  for (const u of state.upcoming ?? []) slotMap.set(u.pick_number, { ...u })
-  for (const p of state.pick_history) slotMap.set(p.pick_number, {
-    pick_number: p.pick_number, round: p.round, team_id: p.team_id,
+  for (const u of state.upcoming ?? []) slotMap.set(u.seq, { ...u })
+  for (const p of state.pick_history) if (p.seq != null) slotMap.set(p.seq, {
+    seq: p.seq, pick_number: p.pick_number, round: p.round, team_id: p.team_id,
     via_team_name: p.via_team_name, label: p.label, pick: p,
   })
-  const slots = [...slotMap.values()].sort((a, b) => a.pick_number - b.pick_number)
+  const slots = [...slotMap.values()].sort((a, b) => a.seq - b.seq)
   const nextSlots = (state.upcoming ?? []).slice(state.status === 'scheduled' ? 0 : 1, 14)
 
   // Drafted players drop out of the queue on screen at once.
@@ -1160,7 +1182,7 @@ function DraftRoomPageInner() {
                   <i className="bi bi-play-fill me-1"></i>Resume
                 </button>
               )}
-              {state.picks_made > 0 && (state.status === 'in_progress' || state.status === 'paused') && (
+              {state.pick_history.length > 0 && (state.status === 'in_progress' || state.status === 'paused') && (
                 <button className="btn btn-outline-info btn-sm" onClick={undoPick} style={{ fontSize: '.8125rem' }}>
                   <i className="bi bi-arrow-counterclockwise me-1"></i>Undo
                 </button>
@@ -1339,7 +1361,22 @@ function DraftRoomPageInner() {
                 </div>
               )}
 
-              {positionNeeds && user_team && (
+              {positionNeeds && user_team && positionNeeds.list_by_pos && (
+                <div className="dr-needs">
+                  {(['DEF', 'MID', 'FWD', 'RUC'] as const).map(pos => (
+                    <span key={pos} className={`draft-need-chip met np-${pos.toLowerCase()}`} title={`${pos} on your list`}>
+                      {pos} {positionNeeds.list_by_pos![pos] ?? 0}
+                    </span>
+                  ))}
+                  <span className="draft-need-chip north" title="Your list, out of the squad cap (LTIL players not counted)">
+                    List {positionNeeds.list_size}/{positionNeeds.squad_size}
+                  </span>
+                  <span className="draft-need-chip north" title="Picks you have left in this draft">
+                    {positionNeeds.picks_left === 1 ? '1 pick left' : `${positionNeeds.picks_left} picks left`}
+                  </span>
+                </div>
+              )}
+              {positionNeeds && user_team && !positionNeeds.list_by_pos && (
                 <div className="dr-needs">
                   {(['DEF', 'MID', 'FWD', 'RUC'] as const).map(pos => {
                     const drafted = positionNeeds.drafted[pos] ?? 0
@@ -1435,14 +1472,14 @@ function DraftRoomPageInner() {
           {tab === 'board' && (
             <div className="dr-scroll dr-pad">
               <DraftBoard slots={slots} teamOf={teamOf} clubLogos={clubLogos} myTeamId={user_team?.id ?? null}
-                currentPick={state.current_pick} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
+                currentSeq={state.current_seq ?? null} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
             </div>
           )}
 
           {tab === 'clubs' && (
             <div className="dr-scroll dr-pad">
               <ClubHauls slots={slots} teams={state.teams} teamOf={teamOf} clubLogos={clubLogos} myTeamId={user_team?.id ?? null}
-                currentPick={state.current_pick} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
+                currentSeq={state.current_seq ?? null} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
             </div>
           )}
 
@@ -1505,21 +1542,18 @@ function DraftRoomPageInner() {
           <div onClick={() => setShowPassModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 1055 }} />
           <div role="dialog" aria-modal="true" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', zIndex: 1060, width: '90%', maxWidth: 360, background: '#151518', border: '1px solid #2a292f', borderRadius: 12 }}>
             <div style={{ borderBottom: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h6 className="fw-bold mb-0" style={{ fontSize: '.9rem' }}>Pass this pick?</h6>
+              <h6 className="fw-bold mb-0" style={{ fontSize: '.9375rem' }}>{passWho === 'You' ? 'Pass and finish your draft?' : `Pass for ${passWho}?`}</h6>
               <button type="button" className="btn-close btn-close-white" onClick={() => setShowPassModal(false)}></button>
             </div>
             <div className="text-center" style={{ padding: '1rem' }}>
-              <div style={{ fontSize: '.875rem', color: 'var(--kl-text-primary)' }}>
-                The list spot stays open, so it can be filled with an SSP signing once the draft is over.
-                {passLeft > 1 && <> {passWho} {passLeft === 2 ? 'has 1 more pick' : `has ${passLeft - 1} more picks`} after this one.</>}
+              <div style={{ fontSize: '.875rem', color: 'var(--kl-text-primary)', textAlign: 'left', lineHeight: 1.5 }}>
+                A pass ends {passWho === 'You' ? 'your' : 'their'} draft: no more picks{passLeft > 1 ? ` (${passLeft} left, this one included)` : ''}, and the order closes up behind {passWho === 'You' ? 'you' : 'them'}.
+                The open list spots stay open for SSP signings once the draft is over.
               </div>
             </div>
-            <div style={{ borderTop: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+            <div style={{ borderTop: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', gap: '.5rem' }}>
               <button type="button" className="btn btn-outline-secondary btn-sm flex-fill" onClick={() => setShowPassModal(false)}>Cancel</button>
-              <button type="button" className="btn btn-warning btn-sm flex-fill" onClick={() => confirmPass(false)}>Pass this pick</button>
-              {passLeft > 1 && (
-                <button type="button" className="btn btn-outline-warning btn-sm" style={{ flexBasis: '100%' }} onClick={() => confirmPass(true)}>Pass all {passLeft} remaining picks</button>
-              )}
+              <button type="button" className="btn btn-warning btn-sm flex-fill" onClick={confirmPass}>Pass</button>
             </div>
           </div>
         </>
