@@ -75,6 +75,8 @@ def facts(league_id, year, rnd):
 
     def pname(pid):
         p = pl.get(pid)
+        if p is None:
+            p = pl[pid] = db.session.get(AflPlayer, pid)
         return f"{p.name} ({p.afl_team})" if p else "a player"
 
     results = []
