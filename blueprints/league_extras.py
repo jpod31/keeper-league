@@ -5,6 +5,8 @@
   player search     /players/search?q=
   honours           /leagues/<id>/honours/board, /leagues/<id>/honours/summary
   record book       /leagues/<id>/record-book
+  coach iq          /leagues/<id>/coach-iq
+  achievements      /leagues/<id>/achievements
   former players    /leagues/<id>/former-players
   trade block       /leagues/<id>/trade-block[/<entry>]
   past seasons      /leagues/<id>/seasons[/<year>]
@@ -275,6 +277,28 @@ def register_league_extras(spa_api):
             return jsonify({"error": "Not a league member"}), 403
         from models.pre_afl import scouting_summary
         return jsonify({"players": {str(k): v for k, v in scouting_summary().items()}})
+
+    @spa_api.route("/leagues/<int:league_id>/coach-iq")
+    @login_required
+    def coach_iq(league_id):
+        """Coach IQ: each club's side against the best it could have named,
+        every round, and the rating that moves each week (models/coach_iq.py)."""
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.coach_iq import build
+        return jsonify(build(league_id))
+
+    @spa_api.route("/leagues/<int:league_id>/achievements")
+    @login_required
+    def coach_achievements(league_id):
+        """Coach achievements, backdated over the league's history
+        (models/coach_achievements.py)."""
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.coach_achievements import build
+        return jsonify(build(league_id))
 
     @spa_api.route("/leagues/<int:league_id>/record-book")
     @login_required

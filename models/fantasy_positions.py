@@ -190,6 +190,10 @@ def apply(p: Plan) -> int:
         pl.position_expected = False
     db.session.flush()
     p.moves = repair_slots()
+    # Keep this season's positions for anything judged later (Coach IQ).
+    import config
+    from models.season_positions import record
+    record(config.CURRENT_YEAR)
     db.session.commit()
     return len(p.changes) + len(p.confirmed)
 

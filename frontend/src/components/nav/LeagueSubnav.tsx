@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { useLeague } from '../../contexts/LeagueContext'
 
 interface Props {
-  active: 'ladder' | 'fixture' | 'finals' | 'records' | 'changes' | 'seasons' | 'honours'
+  active: 'ladder' | 'fixture' | 'finals' | 'records' | 'changes' | 'seasons' | 'honours' | 'coaches'
   leagueId: string
 }
 
@@ -16,6 +16,7 @@ export function LeagueSubnav({ active, leagueId }: Props) {
     ...(showFinals ? [{ key: 'finals', icon: 'bi-trophy', label: 'Finals', to: `/leagues/${leagueId}/finals` }] : []),
     { key: 'seasons', icon: 'bi-calendar3', label: 'Seasons', to: `/leagues/${leagueId}/seasons` },
     { key: 'honours', icon: 'bi-award', label: 'Honours', to: `/leagues/${leagueId}/honours` },
+    { key: 'coaches', icon: 'bi-person-badge', label: 'Coaches', to: `/leagues/${leagueId}/coaches` },
     { key: 'records', icon: 'bi-trophy', label: 'Records', to: `/leagues/${leagueId}/history` },
     { key: 'changes', icon: 'bi-clock-history', label: 'Changes', to: `/leagues/${leagueId}/list-changes` },
   ]

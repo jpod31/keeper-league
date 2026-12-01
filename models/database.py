@@ -109,6 +109,19 @@ class RatingLog(db.Model):
     player = db.relationship("AflPlayer", backref="rating_logs")
 
 
+class PlayerSeasonPosition(db.Model):
+    """The positions a player held in a season (2026-12-01). afl_player.position
+    is only ever this season's; anything judged after the fact (Coach IQ's best
+    possible side) needs the positions coaches had at the time. Positions
+    gained during a season are merged in (models/season_positions.py)."""
+    __tablename__ = "player_season_position"
+    id = db.Column(db.Integer, primary_key=True)
+    player_id = db.Column(db.Integer, db.ForeignKey("afl_player.id"), nullable=False, index=True)
+    season = db.Column(db.Integer, nullable=False)
+    position = db.Column(db.String(30), nullable=False)
+    __table_args__ = (db.UniqueConstraint("player_id", "season", name="uq_player_season_position"),)
+
+
 class PlayerSeasonRating(db.Model):
     """His rating and potential as the workbook had them each season
     (rating from 2016, potential from 2017). Rewritten by the player sync."""
