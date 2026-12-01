@@ -77,23 +77,87 @@ def _clean(cell_html):
     return re.sub(r"\s+", " ", txt).strip()
 
 
+_SLUG_CLUB = {
+    "adelaide": "Adelaide", "brisbane": "Brisbane Lions", "carlton": "Carlton",
+    "collingwood": "Collingwood", "essendon": "Essendon", "fremantle": "Fremantle",
+    "geelong": "Geelong", "gold-coast": "Gold Coast", "greater-western-sydney": "GWS",
+    "hawthorn": "Hawthorn", "melbourne": "Melbourne", "north-melbourne": "North Melbourne",
+    "port-adelaide": "Port Adelaide", "richmond": "Richmond", "st-kilda": "St Kilda",
+    "sydney": "Sydney", "west-coast": "West Coast", "western-bulldogs": "Western Bulldogs",
+}
+
+
 def build_player_url_index():
-    """Map lower-cased player name -> draftguru player URL path, from club pages."""
-    idx = {}
+    """norm(name) -> [(url path, club)] from the club pages (current lists).
+
+    Keyed by the player sync's normalised name so "Zachary Merrett" can find
+    draftguru's "Zach Merrett", and keeping the club so two players with one
+    name (two Max Kings) each get their own page. 2026-12-01: an exact
+    lower-case match left 57 listed players with no history at all, so their
+    career games never moved (Mitchell Edwards read 0 after 20 games)."""
+    from collections import defaultdict
+    from models.player_sync import norm
+    idx = defaultdict(list)
     for slug in _CLUB_SLUGS:
+        club = _SLUG_CLUB.get(slug)
         try:
             html = _get(f"{_BASE}/clubs/{slug}")
         except Exception as e:
             logger.warning("draftguru club page %s failed: %s", slug, e)
             continue
         for path, label in re.findall(r'href="(/players/[^"]+)"[^>]*>([^<]+)</a>', html):
-            nm = _clean(label).lower()
+            nm = norm(_clean(label))
             path = _html.unescape(path)  # &#39; -> ' so apostrophe names resolve
-            if nm and path:
-                idx.setdefault(nm, path)
+            if nm and path and (path, club) not in idx[nm]:
+                idx[nm].append((path, club))
         time.sleep(0.2)
-    logger.info("draftguru: indexed %d player URLs", len(idx))
+    logger.info("draftguru: indexed %d player names", len(idx))
     return idx
+
+
+def match_player_url(player, idx):
+    """The draftguru page for one of our players, or None.
+
+    Tries his name, nickname variants (Zachary/Zach, Lachlan/Lachie) and the
+    name without a middle initial (Bailey J. Williams). Several pages under
+    those names: the one at his club. Nothing: the only player at his club
+    with his surname and the same first three letters (Mitchito/Mitch).
+    Never guesses between two candidates."""
+    from models.player_sync import norm, variants
+    name = norm(player.name)
+    bare = re.sub(r"\s+", " ", re.sub(r"(?<=\s)[a-z](?=\s)", " ", f" {name} ")).strip()
+    keys = []
+    for k in [name] + variants(player.name) + [bare] + variants(bare):
+        if k not in keys:
+            keys.append(k)
+    cands = []
+    for k in keys:
+        for c in idx.get(k, ()):
+            if c not in cands:
+                cands.append(c)
+    paths = {c[0] for c in cands}
+    if len(paths) == 1:
+        return cands[0][0]
+    if len(paths) > 1:
+        at_club = {c[0] for c in cands if c[1] == player.afl_team}
+        return next(iter(at_club)) if len(at_club) == 1 else None
+    parts = name.split()
+    if len(parts) < 2:
+        return None
+    first, surname = parts[0], parts[-1]
+    near = {path for k, lst in idx.items() for path, club in lst
+            if club == player.afl_team and k.split()[-1] == surname
+            and k.split()[0][:3] == first[:3]}
+    return next(iter(near)) if len(near) == 1 else None
+
+
+def _history_name(p):
+    """player_name for his AflListHistory rows. The table's unique key is
+    (player_name, season, club), so a second player with the same name is
+    stored as "Name (Club)" to keep both."""
+    from models.database import AflPlayer
+    twins = AflPlayer.query.filter(AflPlayer.name == p.name, AflPlayer.id != p.id).count()
+    return f"{p.name} ({p.afl_team})" if twins else p.name
 
 
 def fetch_player_list_history(url_path, valid_clubs=None):
@@ -129,8 +193,9 @@ def fetch_player_list_history(url_path, valid_clubs=None):
     return out
 
 
-def sync_draftguru_list_history(limit=None):
-    """Backfill AflListHistory for every AflPlayer matched by name on draftguru.
+def sync_draftguru_list_history(limit=None, only_missing=False):
+    """Backfill AflListHistory for every AflPlayer matched on draftguru
+    (`match_player_url`). only_missing: just players with no history yet.
 
     Returns (players_matched, rows_written).
     """
@@ -139,23 +204,25 @@ def sync_draftguru_list_history(limit=None):
 
     valid_clubs = _valid_clubs()
     idx = build_player_url_index()
-    players = AflPlayer.query.all()
+    players = AflPlayer.query.filter(AflPlayer.listed()).all()
+    if only_missing:
+        have = {r[0] for r in db.session.query(AflListHistory.player_id).filter(
+            AflListHistory.player_id.isnot(None)).distinct()}
+        players = [p for p in players if p.id not in have]
     matched = 0
     rows_written = 0
-    seen_names = set()
+    claimed = set()      # one draftguru page, one player
     for p in players:
         if limit and matched >= limit:
             break
-        name_key = (p.name or "").strip().lower()
-        url = idx.get(name_key)
+        url = match_player_url(p, idx)
         if not url:
+            logger.info("draftguru: no page for %s (%s)", p.name, p.afl_team)
             continue
-        # The unique constraint is on (player_name, season, club). Duplicate
-        # real-world names (e.g. two "Max King"s) resolve to one draftguru URL
-        # and would collide — process each name once.
-        if name_key in seen_names:
+        if url in claimed:
+            logger.warning("draftguru: %s matched a page already used, skipped", p.name)
             continue
-        seen_names.add(name_key)
+        claimed.add(url)
         try:
             seasons = fetch_player_list_history(url, valid_clubs)
         except Exception as e:
@@ -163,22 +230,23 @@ def sync_draftguru_list_history(limit=None):
             continue
         if not seasons:
             continue
-        # Idempotent: clear any prior rows for this player (by id AND name, so
-        # re-runs and name-collisions don't duplicate or crash).
+        # Idempotent: clear his prior rows (and unowned rows under his name).
+        # Never another player's rows: two Max Kings share a name.
         AflListHistory.query.filter(
             db.or_(AflListHistory.player_id == p.id,
-                   AflListHistory.player_name == p.name)
+                   db.and_(AflListHistory.player_name == p.name,
+                           AflListHistory.player_id.is_(None)))
         ).delete(synchronize_session=False)
         seen_rows = set()
         added = 0
         for s in seasons:
-            key = (p.name, s["season"], s["club"])
+            key = (_history_name(p), s["season"], s["club"])
             if key in seen_rows:
                 continue
             seen_rows.add(key)
             db.session.add(AflListHistory(
                 player_id=p.id,
-                player_name=p.name,
+                player_name=_history_name(p),
                 season=s["season"],
                 club=s["club"],
                 list_type=s["list_type"],
@@ -237,7 +305,7 @@ def sync_draftguru_profiles(only_new=True):
         q = q.filter(db.or_(AflPlayer.career_games.is_(None), AflPlayer.career_games == 0))
     n = 0
     for p in q.all():
-        url = idx.get((p.name or "").strip().lower())
+        url = match_player_url(p, idx)
         if not url:
             continue
         try:

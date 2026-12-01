@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 
 
 def refresh(year=None):
-    """Recompute career_games for every player with a draftguru history.
-    Returns how many changed."""
+    """Recompute career_games: draftguru history where we have it, our own
+    stats feed for a listed player with none. Returns how many changed."""
     from models.years import stats_year
     year = year or stats_year()
     history = defaultdict(dict)                 # pid -> {season: games}
@@ -37,6 +37,26 @@ def refresh(year=None):
         h = history[p.id]
         total = sum(g for s, g in h.items() if s < year) + max(h.get(year, 0), this_year.get(p.id, 0))
         # never go backwards on a partial scrape
+        if total > (p.career_games or 0):
+            p.career_games = total
+            changed += 1
+
+    # No draftguru page matched: count the games in our own feed, which holds
+    # every game from 2013. Skipped for a name two players share, because the
+    # feed is matched by name and can hold the other one's games (the two Max
+    # Kings). 2026-12-01: these players were never updated at all, so
+    # Mitchell Edwards read 0 games after 20.
+    from collections import Counter
+    from models.player_sync import norm
+    twins = {k for k, n in Counter(norm(n) for (n,) in db.session.query(AflPlayer.name)).items() if n > 1}
+    all_games = dict(db.session.query(PlayerStat.player_id, db.func.count(PlayerStat.id))
+                     .group_by(PlayerStat.player_id).all())
+    no_history = (AflPlayer.query.filter(AflPlayer.listed(), AflPlayer.id.notin_(list(history) or [0]))
+                  .all())
+    for p in no_history:
+        if norm(p.name) in twins:
+            continue
+        total = all_games.get(p.id, 0)
         if total > (p.career_games or 0):
             p.career_games = total
             changed += 1
