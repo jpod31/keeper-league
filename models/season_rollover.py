@@ -249,8 +249,8 @@ def _checks(league, settings):
 
     pending = Trade.query.filter_by(league_id=league.id, status="pending").count()
     if pending:
-        add("pending_trades", "warn", f"{pending} trade offer{'s' if pending != 1 else ''} still pending",
-            "They will be marked expired.")
+        add("pending_trades", "ok", f"{pending} trade offer{'s' if pending != 1 else ''} still pending",
+            "They stay open into the new season.")
 
     ltil = LongTermInjury.query.filter_by(league_id=league.id, removed_at=None).count()
     if ltil:
@@ -423,11 +423,9 @@ def start_new_season(league_id, raw_settings=None, notify=True, force=False):
                 not old_cfg.off_trade_window_close
                 or old_cfg.off_trade_window_close.replace(tzinfo=timezone.utc) > now):
             old_cfg.off_trade_window_close = now.replace(tzinfo=None)
+    # Pending offers stay open into the new year: a trade changes only when
+    # someone accepts, rejects, counters or cancels it (Lucas, 2026-12-01).
     expired = 0
-    for t in Trade.query.filter_by(league_id=league.id, status="pending").all():
-        t.status = "expired"
-        t.responded_at = now
-        expired += 1
     released = 0
     for entry in LongTermInjury.query.filter_by(league_id=league.id, removed_at=None).all():
         entry.removed_at = now

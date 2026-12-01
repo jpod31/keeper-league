@@ -307,9 +307,6 @@ export function TradeDetailPage() {
         <div className="card-body">
           <div className="d-flex flex-wrap gap-4" style={{ fontSize: '.8125rem', color: 'var(--kl-text-primary)' }}>
             <span><i className="bi bi-clock me-1"></i>Proposed {trade.proposed_at}</span>
-            {trade.review_deadline && status === 'pending' && (
-              <span><i className="bi bi-hourglass-split me-1"></i>Deadline {trade.review_deadline}</span>
-            )}
             {trade.responded_at && (
               <span><i className="bi bi-check-circle me-1"></i>Responded {trade.responded_at}</span>
             )}

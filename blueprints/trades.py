@@ -8,7 +8,7 @@ from models.database import db, League, FantasyTeam, FantasyRoster, Trade, Futur
 from blueprints import check_league_access
 from models.trade_manager import (
     propose_trade, respond_to_trade, cancel_trade, veto_trade,
-    add_comment, get_team_trades, get_league_trades, expire_stale_trades,
+    add_comment, get_team_trades, get_league_trades,
 )
 from models.notification_manager import create_notification
 
@@ -25,9 +25,6 @@ def trade_center(league_id):
         return redirect(url_for("leagues.league_list"))
 
     is_commissioner = league.commissioner_id == current_user.id
-
-    # Expire stale trades
-    expire_stale_trades(league_id)
 
     # Get trades. Three audiences:
     #   - Pending: the user's own active offers (in + out). Private — a

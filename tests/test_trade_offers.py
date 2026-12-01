@@ -138,3 +138,20 @@ def test_only_the_club_an_offer_was_sent_to_can_counter_it(db, seed_data):
     t, err = propose_trade(lg, a.id, b.id, [keays.id], [laird.id], counter_of=offer.id)   # the sender
     assert t is None and "can no longer be countered" in err
     assert db.session.get(Trade, offer.id).status == "pending"
+
+
+def test_an_offer_never_lapses(db, seed_data, app):
+    """Lucas, 2026-12-01: a trade changes only when someone accepts, rejects,
+    counters or cancels it. Loading the trades page used to expire offers
+    48 hours old."""
+    from datetime import datetime, timezone, timedelta
+    a, b, dawson, keays, laird, cripps = _ids(seed_data)
+    lg = seed_data["league"].id
+    t, err = propose_trade(lg, a.id, b.id, [dawson.id], [laird.id])
+    assert err is None and t.review_deadline is None
+    t.proposed_at = datetime.now(timezone.utc) - timedelta(days=60)
+    db.session.commit()
+    with app.test_request_context():
+        import blueprints.trades as bt
+        assert not hasattr(bt, "expire_stale_trades")
+    assert db.session.get(Trade, t.id).status == "pending"

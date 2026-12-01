@@ -1,7 +1,7 @@
 """Trade management: propose, accept/reject, cancel, veto, validate, expire."""
 
 import threading
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from models.database import (
     db, Trade, TradeAsset, TradeComment, FantasyRoster,
@@ -11,7 +11,6 @@ from models.database import (
 # Thread lock to serialise trade acceptance and prevent concurrent roster corruption
 _trade_lock = threading.Lock()
 
-TRADE_REVIEW_HOURS = 48
 
 
 def counterable(trade_id, team_id):
@@ -74,7 +73,9 @@ def propose_trade(league_id, proposer_team_id, recipient_team_id,
         recipient_team_id=recipient_team_id,
         notes=notes,
         intended_period=intended_period,
-        review_deadline=datetime.now(timezone.utc) + timedelta(hours=TRADE_REVIEW_HOURS),
+        # Offers never lapse (Lucas, 2026-12-01: a trade changes only when
+        # someone accepts, rejects, counters or cancels it), so no deadline.
+        review_deadline=None,
         counter_of_id=original.id if original else None,
     )
     db.session.add(trade)
@@ -422,22 +423,6 @@ def withdraw_overlapping_offers(trade):
         t.status = "withdrawn"
         t.responded_at = now
     return gone
-
-
-def expire_stale_trades(league_id):
-    """Expire trades past their review deadline."""
-    now = datetime.now(timezone.utc)
-    expired = Trade.query.filter(
-        Trade.league_id == league_id,
-        Trade.status == "pending",
-        Trade.review_deadline < now,
-    ).all()
-    for trade in expired:
-        trade.status = "expired"
-        trade.responded_at = now
-    if expired:
-        db.session.commit()
-    return len(expired)
 
 
 def get_team_trades(team_id, status=None):
