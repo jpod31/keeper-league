@@ -573,6 +573,24 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   the banner says "You are on the clock"; enabled Pick buttons are solid
   white. Confirming a pick (`.dn-confirm`) and the announcement (`.dn-reveal`)
   use the player's face. To see it locally, log in as the coach on the clock.
+- **Draft room layout (v6, 2026-12-01)**: page header on one row, a
+  stage (countdown or the club on the clock, the next picks as crests, the
+  timer), then a work area sized to the window in JS (`gridH`, floor 330px)
+  so the queue AND the chat are on screen at 1122 x 626. Main panel tabs:
+  Players (the table), Board (`components/draft/DraftBoard.tsx`: every slot
+  round by round, made picks as club-coloured cards with the position on the
+  top edge), Clubs (each club's picks, yours first). Side: the queue
+  (`components/draft/DraftQueue.tsx`) and the chat. On a phone the side goes
+  and Queue and Chat become tabs; a tab tap scrolls the panel to the top.
+  Lucas asked for drag bars on the queue ("3 bars where you can roll people
+  above or below others") and said the chat was cut off. The queue drags by
+  pointer events (mouse and touch) or arrow keys on the grip, and saves with
+  `POST /draft/api/queue {player_ids}`, which only reorders players already
+  queued. The queue's order is what auto-pick drafts. The table's queue
+  button shows his queue number. `state.upcoming` is no longer capped at 24:
+  the board draws every empty slot. Proof: `_mobtest/flow_queue_drag.mjs`,
+  `_mobtest/flow_draft_room.mjs` (throwaway live copy), `shot_draftroom.mjs`.
+  `flow_draft.mjs` predates v6 (its pick-history selectors are gone).
 - **The left rail is labelled** (icon over word, 84px). The wider rail takes
   room from tables: pool, former players and the draft table drop columns by
   `nth-child` at 1500, 1300, 1180 and 1080px. Check 1280, 1122 and 1024 wide

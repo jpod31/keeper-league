@@ -328,12 +328,13 @@ def get_draft_state(session_id):
         "teams": [{"id": t.id, "name": t.name, "owner_id": t.owner_id,
                     "logo": t.logo_url, "accent": team_accent(t),
                     "draft_order": order_of.get(t.id, t.draft_order)} for t in teams],
-        # Every slot still to come, in order: the board shows who is next.
+        # Every slot still to come, in order: the strip shows who is next and
+        # the draft board draws every empty slot.
         "upcoming": [
             {"pick_number": p.pick_number, "round": p.draft_round, "team_id": p.team_id,
              "via_team_name": _via(p), "label": p.label}
             for p in picks if p.player_id is None and not p.is_pass
-        ][:24],
+        ],
         "pick_history": [
             {
                 "pick_number": p.pick_number,
@@ -905,7 +906,9 @@ def get_queue(team_id):
 
 
 def add_to_queue(team_id, player_id):
-    """Add a player to the end of a team's queue."""
+    """Add a player to the end of a team's queue (once: a second add is ignored)."""
+    if DraftQueue.query.filter_by(team_id=team_id, player_id=player_id).first():
+        return
     max_priority = db.session.query(db.func.max(DraftQueue.priority)).filter_by(team_id=team_id).scalar() or 0
     entry = DraftQueue(team_id=team_id, player_id=player_id, priority=max_priority + 1)
     db.session.add(entry)

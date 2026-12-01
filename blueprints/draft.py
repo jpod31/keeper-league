@@ -606,12 +606,25 @@ def api_queue(league_id):
             "player_id": q.player_id,
             "player_name": q.player.name if q.player else None,
             "priority": q.priority,
+            "position": q.player.position if q.player else None,
+            "position_expected": bool(q.player.position_expected) if q.player else False,
+            "afl_team": q.player.afl_team if q.player else None,
+            "age": q.player.age if q.player else None,
+            "rating": q.player.rating if q.player else None,
+            "potential": q.player.potential if q.player else None,
         } for q in queue])
 
     elif request.method == "POST":
         data = request.get_json()
-        if data and "player_ids" in data:
-            set_queue(user_team.id, data["player_ids"])
+        if data and isinstance(data.get("player_ids"), list):
+            # A reorder: the whole queue in its new order. Ids not in the
+            # team's queue are ignored, so a stale tab cannot add players.
+            current = {q.player_id for q in get_queue(user_team.id)}
+            seen, ids = set(), []
+            for pid in data["player_ids"]:
+                if isinstance(pid, int) and pid in current and pid not in seen:
+                    seen.add(pid); ids.append(pid)
+            set_queue(user_team.id, ids)
         elif data and "player_id" in data:
             add_to_queue(user_team.id, data["player_id"])
         return jsonify({"status": "ok"})

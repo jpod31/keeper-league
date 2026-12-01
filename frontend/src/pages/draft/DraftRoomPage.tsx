@@ -1,5 +1,5 @@
 import { useParams, Link, useNavigate } from 'react-router'
-import { useState, useEffect, useCallback, useRef, useMemo, Component, type ErrorInfo, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, Component, type ErrorInfo, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { DraftSkeleton } from '../../components/ui/DraftSkeleton'
 import { useSocket } from '../../hooks/useSocket'
@@ -10,6 +10,10 @@ import { OutlookChip, type Outlook } from '../../components/draft/OutlookChip'
 import { useOpenPlayer } from '../../components/squad/PlayerPopup'
 import { clubVars, rgbOf, ratingTier as rtBand } from '../../lib/clubs'
 import { ask, tell } from '../../components/ui/dialog'
+import { DraftQueue, type QueueEntry } from '../../components/draft/DraftQueue'
+import { DraftBoard, ClubHauls, type BoardSlot } from '../../components/draft/DraftBoard'
+import { useWide } from '../../hooks/useWide'
+import { usePageState } from '../../lib/pageMemory'
 
 interface PickHistoryEntry {
   pick_number: number
@@ -114,131 +118,10 @@ const WEIGHT_KEYS: { key: string; label: string }[] = [
   { key: 'rating_potential', label: 'Ceiling' },
 ]
 
-// Jewel-tone chat author palette, replaces the legacy GitHub-themed
-// list so chat messages match the rest of the app.
-const CHAT_COLORS = ['#e4e3ed', '#7dc99a', '#c2932f', '#e07a6c', '#e6e4ee', '#e2e0eb', '#d68a7e', '#f0d27a']
-
 const DRAFT_STYLE = `
 /* === Draft room · Stadium ====================================== */
 
-/* Banner, current pick + timer. Overrides the legacy GitHub-toned
-   rules in global style.css. */
-.draft-banner {
-  background: rgba(19,19,22,.7) !important;
-  border: 1px solid rgba(220,218,231,.18) !important;
-  border-radius: 14px !important;
-  padding: 16px 22px !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  margin-bottom: 14px !important;
-  transition: border-color .2s, background .2s, box-shadow .2s;
-}
-.draft-banner-your-pick {
-  border-color: rgba(81,78,95,.55) !important;
-  background: linear-gradient(135deg, rgba(81,78,95,.14), rgba(81,78,95,.02)) !important;
-  box-shadow: 0 0 32px -10px rgba(81,78,95,.4);
-}
-.draft-banner-complete {
-  border-color: rgba(61,140,99,.5) !important;
-  background: linear-gradient(135deg, rgba(61,140,99,.1), transparent) !important;
-}
-.draft-pick-badge {
-  width: 52px !important;
-  height: 52px !important;
-  border-radius: 12px !important;
-  background: rgba(25,24,28,.85) !important;
-  border: 1px solid rgba(220,218,231,.3) !important;
-  color: #f5f5f7 !important;
-  font-size: 1.2rem !important;
-  font-weight: 800 !important;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
-  letter-spacing: -.02em;
-}
-.draft-banner-your-pick .draft-pick-badge {
-  background: rgba(81,78,95,.18) !important;
-  border-color: rgba(81,78,95,.5) !important;
-  color: #eae8f0 !important;
-}
-.draft-pick-badge.scheduled { background: rgba(81,78,95,.12) !important; border-color: rgba(81,78,95,.32) !important; color: #e4e3ed !important; }
-.draft-timer {
-  font-size: 2.4rem !important;
-  font-weight: 900 !important;
-  font-family: inherit !important;
-  color: #ffffff !important;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
-  letter-spacing: -.03em;
-  line-height: 1;
-  transition: color .15s, text-shadow .15s;
-}
-.draft-timer.timer-urgent {
-  color: #e07a6c !important;
-  text-shadow: 0 0 20px rgba(184,90,74,.5);
-  animation: draftPulse 1s ease-in-out infinite;
-}
 @keyframes draftPulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
-.draft-timer-label {
-  font-size: .8125rem !important;
-  letter-spacing: .06em !important;
-  text-transform: uppercase;
-  color: var(--kl-text-primary) !important;
-  font-weight: 700 !important;
-  margin-top: 4px !important;
-}
-.draft-banner-round { font-size: .8125rem; color: var(--kl-text-primary); letter-spacing: .06em; text-transform: uppercase; font-weight: 800; }
-.draft-banner-team { font-size: 1.15rem; font-weight: 800; color: #f5f5f7; letter-spacing: -.005em; }
-.draft-your-pick-pill {
-  display: inline-flex;
-  align-items: center;
-  font-size: .8125rem;
-  font-weight: 800;
-  letter-spacing: .06em;
-  padding: 3px 9px;
-  border-radius: 4px;
-  background: rgba(81,78,95,.2);
-  color: #eae8f0;
-  border: 1px solid rgba(81,78,95,.5);
-  text-transform: uppercase;
-  margin-left: 10px;
-}
-
-/* Pre-draft event card */
-.draft-event {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: 18px 22px;
-  border-radius: 14px;
-  background: rgba(19,19,22,.7);
-  border: 1px solid rgba(220,218,231,.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  margin-bottom: 14px;
-  position: relative;
-  overflow: hidden;
-}
-.draft-event::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, rgba(81,78,95,.6) 0%, rgba(221,219,232,.6) 50%, rgba(184,127,61,.6) 100%);
-}
-.draft-event-countdown {
-  font-size: 1.6rem;
-  font-weight: 800;
-  color: #f5f5f7;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
-  letter-spacing: -.01em;
-  line-height: 1.1;
-  margin-top: 4px;
-}
-.draft-event-countdown.soon { color: #7dc99a; }
-.draft-event-time { font-size: .82rem; color: var(--kl-text-primary); }
 
 /* Status pill on page header */
 .conn-dot {
@@ -382,97 +265,200 @@ input[type="range"].draft-slider::-moz-range-thumb {
   cursor: pointer;
 }
 
-/* Right column, pick history / your team / chat cards */
-.draft-right-col { display: flex; flex-direction: column; max-height: calc(100vh - 160px); gap: 14px; }
-.draft-right-col > .card {
-  flex-shrink: 1;
-  min-height: 180px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: rgba(19,19,22,.7) !important;
-  border: 1px solid rgba(220,218,231,.18) !important;
-  border-radius: 12px !important;
-}
-.draft-right-col > .card > .card-body { overflow-y: auto; flex: 1; min-height: 0; }
-.draft-right-col .card-header {
-  background: rgba(25,24,28,.55) !important;
-  border-bottom: 1px solid rgba(220,218,231,.12) !important;
-  padding: 11px 14px !important;
-  color: #ececf1;
-}
-.draft-right-col .card-header h5 { color: #f5f5f7; font-size: .88rem; font-weight: 800; letter-spacing: -.005em; }
-.draft-right-col .card-header .badge {
-  background: rgba(220,218,231,.16) !important;
-  color: #e8e7f0 !important;
-  font-size: .8125rem !important;
-  font-weight: 700 !important;
-  padding: 3px 8px !important;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 0;
+/* === Draft room v6 (2026-12-01): stage, main panel with tabs, side with
+   queue and chat. The work area is sized to the window (gridH). === */
+.dr-room .page-header { margin-bottom: 10px; }
+.dr-title { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.dr-when { display: inline-flex; gap: 6px; align-items: center; }
+.dr-when input { width: auto; padding: 5px 10px !important; }
+
+.dr-stage { display: flex; align-items: center; gap: 20px; padding: 14px 18px; margin-bottom: 12px; min-height: 86px;
+  border-radius: 8px; border: 1px solid var(--hair-2); position: relative; overflow: hidden;
+  background: linear-gradient(100deg, rgba(var(--on), .24) 0%, rgba(var(--on), .07) 36%, var(--panel) 68%); }
+.dr-stage.pre, .dr-stage.done { background: linear-gradient(100deg, rgba(var(--team), .2) 0%, rgba(var(--team), .05) 36%, var(--panel) 68%); }
+.dr-stage.yours { border-color: #ffffff; box-shadow: inset 0 0 0 1px #ffffff; }
+.dr-stage-id { display: flex; align-items: center; gap: 14px; flex: none; min-width: 0; }
+.dr-stage-icon { width: 54px; height: 54px; border-radius: 8px; border: 1px solid var(--hair-2); flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; color: #ffffff; background: rgba(255,255,255,.04); }
+.dr-stage-k { font-size: .8125rem; font-weight: 700; color: #ffffff; }
+.dr-stage-big { font-size: 1.9rem; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; color: #ffffff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dr-stage-via { font-size: .875rem; font-weight: 600; margin-left: 10px; letter-spacing: 0; }
+.dr-stage-sub { font-size: .875rem; font-weight: 600; color: #ffffff; margin-top: 2px; }
+.dr-next-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.dr-next-k { flex: none; font-size: .8125rem; font-weight: 700; color: #ffffff; }
+.dr-clock { flex: none; text-align: right; padding-left: 6px; }
+.dr-clock-n { display: block; font-size: 2.8rem; font-weight: 600; letter-spacing: -.05em; line-height: 1; color: #ffffff; font-variant-numeric: tabular-nums; }
+.dr-clock-n.urgent { color: #ff6b5e; animation: drUrgent 1s ease-in-out infinite; }
+@keyframes drUrgent { 0%, 100% { color: #ff6b5e; } 50% { color: #ffc2bc; } }
+.dr-clock-k { font-size: .875rem; font-weight: 700; color: #ffffff; }
+
+.dr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; min-height: 330px; }
+@media (max-width: 1279.98px) { .dr-grid { grid-template-columns: minmax(0, 1fr) 344px; } }
+.dr-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--hair-2); border-radius: 8px; overflow: hidden; }
+.dr-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.dr-qpanel { flex: 1 1 56%; min-height: 140px; }
+.dr-chatpanel { flex: 1 1 44%; min-height: 150px; }
+.dr-chatpanel.shut { flex: none; min-height: 0; }
+.dr-scroll { flex: 1; min-height: 0; overflow: auto; }
+.dr-pad { padding: 12px; }
+
+.dr-tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--hair-2); overflow-x: auto; scrollbar-width: none; flex: none; }
+.dr-tabs::-webkit-scrollbar { display: none; }
+.dr-tabs > button { background: none; border: 0; border-bottom: 2px solid transparent; color: #ffffff; font-weight: 600; font-size: .9375rem;
+  padding: 8px 12px 9px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.dr-tabs > button:hover { background: rgba(255,255,255,.04); }
+.dr-tabs > button.on { border-bottom-color: #ffffff; font-weight: 700; }
+.dr-tab-n { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 4px; background: rgba(255,255,255,.12); color: #ffffff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dr-tab-n.hot { background: #f85149; }
+.dr-tabs-tools { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+
+.dr-filters { display: flex; gap: 8px; padding: 10px 12px; flex-wrap: wrap; align-items: center; flex: none; }
+.dr-search { flex: 1 1 160px; min-width: 130px; }
+.dr-filters select { width: auto; }
+.dr-filters-gap { flex: 1; }
+.dr-btn { display: inline-flex; gap: 6px; align-items: center; height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--hair-2);
+  background: transparent; color: #ffffff; font-weight: 700; font-size: .8125rem; }
+.dr-btn:hover:not(:disabled) { border-color: #ffffff; }
+.dr-btn.on { background: #ffffff; color: #050506; border-color: #ffffff; }
+.dr-btn:disabled { cursor: not-allowed; border-style: dashed; }
+.dr-needs { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 10px; flex: none; }
+.dr-values { margin: 0 12px 10px; }
+.dr-qbtn { width: 30px; height: 28px; border-radius: 5px; border: 1px solid var(--hair-2); background: transparent; color: #ffffff; flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.dr-qbtn:hover { border-color: #ffffff; }
+.dr-qbtn.on { background: var(--role-c, #e3b341); border-color: var(--role-c, #e3b341); color: #050506; }
+
+/* Panel heads: queue and chat */
+.dr-ph { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--hair-2); flex: none; min-height: 48px; }
+.dr-ph-click { cursor: pointer; user-select: none; }
+.dr-ph-click:hover { background: rgba(255,255,255,.03); }
+.dr-ph-t { font-weight: 700; font-size: .9375rem; color: #ffffff; }
+.dr-seg { display: inline-flex; border: 1px solid var(--hair-2); border-radius: 6px; overflow: hidden; flex: none; }
+.dr-seg button { background: none; border: 0; color: #ffffff; font-weight: 700; font-size: .8125rem; padding: 5px 10px; display: inline-flex; align-items: center; gap: 6px; }
+.dr-seg button.on { background: #ffffff; color: #050506; }
+.dr-seg button.on .dr-tab-n { background: rgba(0,0,0,.1); color: #050506; }
+.dr-mynext { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .8125rem; font-weight: 700; color: #ffffff; white-space: nowrap; padding: 4px 8px; border-radius: 5px;
+  background: rgba(var(--team), .2); border: 1px solid rgba(var(--team), .7); }
+.dr-mynext.now { background: #ffffff; color: #050506; border-color: #ffffff; }
+.dr-empty { padding: 18px 16px; font-size: .875rem; color: #ffffff; line-height: 1.5; text-align: center; }
+
+/* Queue rows: rank, grip, player, position, rating, potential, action */
+.drq { list-style: none; margin: 0; padding: 0; position: relative; }
+.drq-row { display: grid; grid-template-columns: 20px 28px minmax(0, 1fr) 42px 34px 34px 30px; align-items: center; gap: 5px;
+  padding: 5px 8px 5px 6px; border-bottom: 1px solid var(--hair); background: var(--panel); position: relative;
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+.drq-row.wl { grid-template-columns: minmax(0, 1fr) 42px 34px 34px 30px; padding-left: 12px; }
+.drq.is-dragging, .drq.is-dragging * { user-select: none; cursor: grabbing; }
+.drq-row.lifted { transition: none; z-index: 3; background: #19191e; border-radius: 6px; box-shadow: 0 12px 28px rgba(0,0,0,.65), inset 0 0 0 1px rgba(255,255,255,.35); }
+.drq-rank { font-weight: 700; font-size: .875rem; text-align: right; color: #ffffff; font-variant-numeric: tabular-nums; }
+.drq-grip { width: 28px; height: 32px; padding: 0; border: 0; background: none; color: #ffffff; cursor: grab; touch-action: none;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; }
+.drq-grip svg { width: 16px; height: 16px; fill: currentColor; }
+.drq-grip:hover, .drq-grip:focus-visible { background: rgba(255,255,255,.1); outline: none; }
+.drq-who { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: #ffffff; text-align: left; font-weight: 700; font-size: .875rem; line-height: 1.2; }
+.drq-who:hover .drq-name { text-decoration: underline; text-underline-offset: 3px; }
+.drq-who img, .drq-nologo { width: 20px; height: 20px; object-fit: contain; flex: none; }
+.drq-name { min-width: 0; overflow-wrap: anywhere; }
+.drq-row .rt { justify-self: center; }
+.drq-pos { display: inline-flex; justify-content: center; }
+.drq-x, .drq-pick { height: 28px; border-radius: 5px; border: 1px solid var(--hair-2); background: transparent; color: #ffffff; font-size: .8125rem; font-weight: 700; padding: 0; }
+.drq-x { width: 30px; }
+.drq-x:hover { border-color: #f85149; color: #f85149; }
+.drq-pick { width: 44px; background: #ffffff; color: #050506; border-color: #ffffff; }
+.drq-row:has(.drq-pick) { grid-template-columns: 20px 28px minmax(0, 1fr) 42px 34px 34px 44px; }
+
+/* Board: every slot, round by round */
+.drb-round { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+.drb-rlabel { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8125rem; color: #ffffff; border-right: 1px solid var(--hair-2); }
+.drb-row { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; }
+.drb-cell { position: relative; display: flex; flex-direction: column; gap: 5px; min-height: 70px; padding: 8px; border-radius: 6px;
+  border: 1px solid var(--hair-2); background: #0e0e12; color: #ffffff; text-align: left; overflow: hidden; font: inherit; min-width: 0; container-type: inline-size; }
+.drb-cell.made { min-height: 100px; cursor: pointer; border-color: color-mix(in srgb, var(--cb) 35%, transparent);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ca) 95%, #000) 0%, color-mix(in srgb, var(--ca) 50%, #0b0b0e) 65%, #0b0b0e 100%);
+  box-shadow: 0 4px 12px rgba(0,0,0,.45); transition: transform .14s, border-color .14s; }
+.drb-cell.made::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--pc) 50%, var(--pc2) 50%); }
+.drb-cell.made::after { content: ""; position: absolute; right: -16px; bottom: -18px; width: 76px; height: 76px; background: var(--logo) center / contain no-repeat; opacity: .16; transform: rotate(-12deg); pointer-events: none; }
+.drb-cell.made:hover { transform: translateY(-2px); border-color: #ffffff; }
+.drb-cell.open { border-style: dashed; background: transparent; }
+.drb-cell.pass { border-style: dashed; background: rgba(255,255,255,.03); }
+.drb-cell.now { border: 1px solid #ffffff; background: rgba(255,255,255,.08); animation: drbNow 1.8s ease-in-out infinite; }
+@keyframes drbNow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 50% { box-shadow: 0 0 0 3px rgba(255,255,255,.18); } }
+.drb-cell.mine { outline: 2px solid rgb(var(--team)); outline-offset: -1px; }
+.drb-cell.open.mine { background: rgba(var(--team), .1); }
+.drb-top { display: flex; align-items: center; gap: 6px; position: relative; z-index: 1; margin-bottom: 3px; }
+.drb-top b { font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 16px; }
+.drb-player { display: flex; flex-direction: column; line-height: 1.15; position: relative; z-index: 1; min-width: 0; }
+.drb-first { font-size: .8125rem; font-weight: 600; overflow-wrap: break-word; }
+.drb-last { font-size: clamp(.8125rem, 16cqi, 1rem); font-weight: 700; letter-spacing: -.01em; overflow-wrap: break-word; }
+.drb-foot { margin-top: auto; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; position: relative; z-index: 1; }
+.drb-auto { font-size: .8125rem; font-weight: 600; }
+.drb-team { font-size: .8125rem; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+.drb-state { font-size: .8125rem; font-weight: 600; margin-top: auto; }
+.drb-cell.now .drb-state { font-weight: 800; }
+
+/* Clubs: each club's picks */
+.drh { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.drh-club { border: 1px solid var(--hair-2); border-radius: 8px; overflow: hidden; background: #0d0d10; align-self: start; }
+.drh-club.mine { border-color: rgb(var(--team)); }
+.drh-head { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-bottom: 1px solid var(--hair-2); background: rgba(255,255,255,.03); }
+.drh-club.mine .drh-head { background: rgba(var(--team), .14); }
+.drh-name { flex: 1; min-width: 0; font-weight: 700; font-size: .875rem; overflow-wrap: anywhere; }
+.drh-count { font-weight: 700; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.drh-list { list-style: none; margin: 0; padding: 0; }
+.drh-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--hair); font-size: .8125rem; min-height: 38px; }
+.drh-row:last-child { border-bottom: 0; }
+.drh-row > b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.drh-row.now { background: rgba(255,255,255,.08); }
+.drh-state { grid-column: 2 / -1; font-weight: 600; }
+.drh-row.now .drh-state { font-weight: 800; }
+.drh-who { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; color: #ffffff; text-align: left; font-weight: 700; font-size: .8125rem; }
+.drh-who img { width: 18px; height: 18px; object-fit: contain; flex: none; }
+.drh-who span { overflow-wrap: anywhere; }
+.drh-who:hover span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Chat */
+.dr-msgs { padding: 6px 0; }
+.dr-msg { display: flex; gap: 9px; padding: 6px 12px; align-items: flex-start; }
+.dr-msg.mine { background: rgba(var(--team), .08); }
+.dr-msg-body { min-width: 0; display: flex; flex-direction: column; }
+.dr-msg-who { font-weight: 700; font-size: .8125rem; color: #ffffff; }
+.dr-msg-text { font-size: .875rem; color: #ffffff; overflow-wrap: anywhere; line-height: 1.4; }
+.dr-sys { margin: 4px 12px; padding: 3px 0 3px 9px; font-size: .8125rem; font-weight: 600; color: #ffffff; border-left: 2px solid var(--hair-2); }
+.dr-say { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--hair-2); flex: none; }
+.dr-say input { flex: 1; min-width: 0; }
+.dr-send { width: 40px; flex: none; border-radius: 6px; border: 0; background: #ffffff; color: #050506; display: inline-flex; align-items: center; justify-content: center; }
+.dr-send:disabled { background: rgba(255,255,255,.12); color: #ffffff; cursor: default; }
+
+/* Smaller laptops: a shorter stage so the work area gets the room */
+@media (max-width: 1279.98px) {
+  .dr-stage { min-height: 70px; padding: 10px 14px; gap: 16px; }
+  .dr-stage-icon { width: 44px; height: 44px; font-size: 1.15rem; }
+  .dr-stage-big { font-size: 1.55rem; }
+  .dr-clock-n { font-size: 2.3rem; }
 }
 
-/* Tables inside right-col cards */
-.draft-right-col table { color: #ececf1; margin: 0; }
-.draft-right-col table thead th {
-  font-size: .8125rem !important;
-  font-weight: 800 !important;
-  letter-spacing: .06em !important;
-  color: var(--kl-text-primary) !important;
-  background: rgba(15,15,17,.75) !important;
-  padding: 8px 10px !important;
-  border-bottom: 1px solid rgba(220,218,231,.18) !important;
-  text-transform: uppercase;
-}
-.draft-right-col table tbody td {
-  padding: 6px 10px !important;
-  border-bottom: 1px solid rgba(220,218,231,.06) !important;
-  font-size: .8125rem;
-  color: #ececf1;
-  vertical-align: middle;
-}
-.draft-right-col table tbody tr { transition: background .14s; }
-.draft-right-col table tbody tr:hover { background: rgba(81,78,95,.05); }
-.draft-pick-row-mine td { background: rgba(81,78,95,.08); color: #eae8f0 !important; }
-.draft-pick-row-mine .player-name { color: #eae8f0 !important; }
-.draft-auto-tag { color: var(--kl-text-primary); font-size: .8125rem; letter-spacing: .02em; }
-.draft-pass-tag { color: #f0d27a; font-weight: 800; font-size: .8125rem; letter-spacing: .06em; }
-
-/* Your-team grouping section */
-.draft-yt-section {
-  font-size: .8125rem;
-  font-weight: 800;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--kl-text-primary);
-  background: rgba(15,15,17,.6);
-  padding: 6px 12px;
-  border-left: 2px solid rgba(220,218,231,.3);
-}
-.draft-yt-section.def { color: #7ec0d3; border-left-color: rgba(61,138,156,.5); }
-.draft-yt-section.mid { color: #e4e3ed; border-left-color: rgba(81,78,95,.45); }
-.draft-yt-section.ruc { color: #e6e4ee; border-left-color: rgba(221,219,232,.5); }
-.draft-yt-section.fwd { color: #e07a6c; border-left-color: rgba(184,90,74,.45); }
-
-/* Chat, wider re-skin */
-.draft-chat-card { flex-shrink: 0; flex-grow: 0; min-height: auto !important; }
-.draft-chat-card #chat-messages { max-height: 180px; }
-.chat-msg { padding: 5px 12px; font-size: .8125rem; border-bottom: 1px solid rgba(220,218,231,.06); }
-.chat-msg:last-child { border-bottom: none; }
-.chat-msg-name { font-weight: 800; font-size: .8125rem; margin-right: 6px; letter-spacing: .02em; }
-.chat-msg-text { color: #ececf1; word-break: break-word; }
-.chat-msg-system { text-align: center; font-size: .8125rem; color: var(--kl-text-primary); font-style: italic; padding: 4px 12px; }
-.chat-toggle-collapsed { transform: rotate(-90deg); }
-
-/* Mobile */
+/* Phone and small tablet: one column, queue and chat are tabs */
 @media (max-width: 991.98px) {
-  .draft-banner { flex-direction: column; gap: 10px; text-align: center; padding: 14px !important; }
-  .draft-banner .draft-pick-badge { width: 40px !important; height: 40px !important; font-size: .9rem !important; }
-  .draft-timer { font-size: 1.7rem !important; }
-  .draft-event { flex-direction: column; align-items: stretch; text-align: center; }
-  .draft-right-col { max-height: none; padding-bottom: 80px; }
-  .col-lg-5 > .card, .col-lg-7 > .card { max-height: 50vh !important; }
-  .draft-chat-card { max-height: none !important; }
+  .dr-grid { grid-template-columns: 1fr; }
+  .dr-main { height: calc(100dvh - 150px); min-height: 420px; }
+  .dr-stage { flex-wrap: wrap; gap: 12px; padding: 12px; }
+  .dr-stage-big { font-size: 1.45rem; white-space: normal; }
+  .dr-next-strip { order: 3; flex-basis: 100%; }
+  .dr-clock { margin-left: auto; }
+  .dr-clock-n { font-size: 2.2rem; }
+  .drb-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dr-tab-n-board { display: none; }
+  .dr-filters { gap: 6px; }
+  .dr-search { flex-basis: 100%; }
+  .dr-filters .dr-filters-gap { flex-basis: 100%; height: 0; }
+  .dr-filters select { flex: 1 1 0; min-width: 0; padding-left: 8px !important; padding-right: 4px !important; }
+  .dr-room .draft-avail-tbl td.dn-act { padding-left: 4px !important; padding-right: 6px !important; }
+  .dr-room .draft-avail-tbl .dn-act .d-flex { gap: 3px !important; }
+  .dr-room .draft-avail-tbl .sortable-th:not(.active-sort) .sort-icon { display: none; }
+  .dr-room .draft-avail-tbl th:not(:first-child), .dr-room .draft-avail-tbl td:not(:first-child) { padding-left: 3px !important; padding-right: 3px !important; }
+  .dr-tabs > button { padding: 8px 9px 9px; font-size: .875rem; gap: 6px; }
+  .dr-room { padding-bottom: 80px; }
 }
 `
 
@@ -508,7 +494,6 @@ function DraftRoomPageInner() {
   const [state, setState] = useState<DraftState | null>(null)
   const [available, setAvailable] = useState<AvailablePlayer[]>([])
   const [positionNeeds, setPositionNeeds] = useState<PositionNeeds | null>(null)
-  const [yourTeamPicks, setYourTeamPicks] = useState<PickHistoryEntry[]>([])
 
   const [search, setSearch] = useState('')
   const [posFilter, setPosFilter] = useState('')
@@ -527,26 +512,34 @@ function DraftRoomPageInner() {
   const [weightsOpen, setWeightsOpen] = useState(false)
   const [hasCustomWeights, setHasCustomWeights] = useState(false)
 
-  const [pickFilterMode, setPickFilterMode] = useState<'all' | 'mine'>('all')
+  // The main panel: the players, the whole board, or each club's picks. On a
+  // phone the queue and the chat are tabs here too.
+  const [mainTab, setMainTab] = usePageState<'players' | 'board' | 'clubs' | 'queue' | 'chat'>('draftTab', 'players')
+  const wide = useWide()
+  const tab = wide && (mainTab === 'queue' || mainTab === 'chat') ? 'players' : mainTab
   const [pendingPickId, setPendingPickId] = useState<number | null>(null)
   const [showPassModal, setShowPassModal] = useState(false)
   const [showEndDraftModal, setShowEndDraftModal] = useState(false)
   const [commOverride, setCommOverride] = useState(false)
 
   // Pre-draft queue (preselected picks) + wishlist board
-  const [queue, setQueue] = useState<{ player_id: number; player_name: string | null; priority: number }[]>([])
+  const [queue, setQueue] = useState<QueueEntry[]>([])
   const [boardTab, setBoardTab] = useState<'queue' | 'wishlist'>('queue')
   const wishlist = useWishlist(leagueId)
-  const queuedIds = useMemo(() => new Set(queue.map(q => q.player_id)), [queue])
 
-  const [chatOpen, setChatOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 992)
+  const [chatOpen, setChatOpen] = useState(true)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatInput, setChatInput] = useState('')
   const [chatUnread, setChatUnread] = useState(0)
   const chatScrollRef = useRef<HTMLDivElement>(null)
-  const chatColorMap = useRef<Record<string, string>>({})
+  // The work area fills what is left of the window, so the queue and the
+  // chat are on screen together without scrolling the page (1122 x 626 too).
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [gridH, setGridH] = useState<number | null>(null)
 
+  const chatVisible = useRef(true)
   const [scheduleInput, setScheduleInput] = useState('')
+  const [editTime, setEditTime] = useState(false)
   const [countdownLabel, setCountdownLabel] = useState<string>('')
   const countdownTimer = useRef<number | null>(null)
 
@@ -599,15 +592,6 @@ function DraftRoomPageInner() {
       .catch(() => {})
   }, [leagueId, data?.user_team])
 
-  // Fetch your team picks
-  const fetchYourTeamPicks = useCallback(() => {
-    if (!data?.user_team) return
-    fetch(`/leagues/${leagueId}/draft/api/team_picks/${data.user_team.id}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(d => setYourTeamPicks(Array.isArray(d) ? d : []))
-      .catch(() => {})
-  }, [leagueId, data?.user_team])
-
   // Fetch available players
   const fetchAvailable = useCallback(() => {
     const wParams = WEIGHT_KEYS.map(w => `w_${w.key}=${weights[w.key] ?? 0.2}`).join('&')
@@ -640,6 +624,19 @@ function DraftRoomPageInner() {
     }).then(() => fetchQueue()).catch(() => {})
   }, [leagueId, fetchQueue])
 
+  // New order straight on screen, then saved; a failed save reloads the
+  // order the server holds.
+  const reorderQueue = useCallback((ids: number[]) => {
+    setQueue(q => {
+      const by = new Map(q.map(x => [x.player_id, x]))
+      return ids.map((id, i) => ({ ...by.get(id)!, priority: i + 1 })).filter(x => x.player_id != null)
+    })
+    fetch(`/leagues/${leagueId}/draft/api/queue`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_ids: ids }), credentials: 'same-origin',
+    }).then(r => { if (!r.ok) throw new Error() }).catch(() => fetchQueue())
+  }, [leagueId, fetchQueue])
+
   const removeFromQueue = useCallback((playerId: number) => {
     fetch(`/leagues/${leagueId}/draft/api/queue`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -648,7 +645,7 @@ function DraftRoomPageInner() {
   }, [leagueId, fetchQueue])
 
   useEffect(() => { if (data) fetchAvailable() }, [data, fetchAvailable])
-  useEffect(() => { if (data) { fetchPositionNeeds(); fetchYourTeamPicks(); fetchQueue() } }, [data, fetchPositionNeeds, fetchYourTeamPicks, fetchQueue])
+  useEffect(() => { if (data) { fetchPositionNeeds(); fetchQueue() } }, [data, fetchPositionNeeds, fetchQueue])
 
   // Load chat history once
   useEffect(() => {
@@ -662,7 +659,39 @@ function DraftRoomPageInner() {
   // Scroll chat on new message
   useEffect(() => {
     if (chatScrollRef.current) chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight
-  }, [chatMessages, chatOpen])
+  }, [chatMessages, chatOpen, tab])
+
+  // On a phone a tab tap brings the panel up to the top of the screen, so
+  // the list (and the chat box) sit between the top bar and the bottom nav.
+  const pickTab = (t: typeof mainTab) => {
+    setMainTab(t)
+    if (!wide && gridRef.current) {
+      const top = gridRef.current.getBoundingClientRect().top + window.scrollY - 70
+      window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
+    }
+  }
+
+  // The chat counts as read while it is on screen.
+  useEffect(() => {
+    const visible = wide ? chatOpen : tab === 'chat'
+    chatVisible.current = visible
+    if (visible) setChatUnread(0)
+  }, [wide, chatOpen, tab])
+
+  // Size the work area to the window below it (desktop only). Measured at
+  // rest, from the top of the page, so scrolling does not change it.
+  useLayoutEffect(() => {
+    if (!wide) { setGridH(null); return }
+    const measure = () => {
+      const el = gridRef.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top + window.scrollY
+      setGridH(Math.max(330, Math.round(window.innerHeight - top - 14)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [wide, loading, data, state?.status])
 
   // Socket
   const { socket, state: connState } = useSocket({
@@ -672,7 +701,6 @@ function DraftRoomPageInner() {
       draft_state: p => {
         setState(p as DraftState)
         fetchPositionNeeds()
-        fetchYourTeamPicks()
         fetchAvailable()
         fetchQueue()
       },
@@ -700,9 +728,6 @@ function DraftRoomPageInner() {
         }
         fetchPositionNeeds()
         fetchAvailable()
-        if (pick.team_id === data?.user_team?.id) {
-          fetchYourTeamPicks()
-        }
       },
       timer_tick: p => {
         const { remaining } = p as { remaining: number }
@@ -715,7 +740,7 @@ function DraftRoomPageInner() {
       draft_chat_msg: p => {
         const m = p as ChatMessage
         setChatMessages(prev => [...prev, m])
-        if (!chatOpen) setChatUnread(u => u + 1)
+        if (!chatVisible.current) setChatUnread(u => u + 1)
       },
       schedule_updated: p => {
         const { scheduled_start } = p as { scheduled_start: string | null }
@@ -799,14 +824,6 @@ function DraftRoomPageInner() {
   function confirmPass() {
     socket?.emit('pass_pick', { league_id: Number(leagueId) })
     setShowPassModal(false)
-  }
-
-  function getChatColor(teamName: string): string {
-    if (!chatColorMap.current[teamName]) {
-      const idx = Object.keys(chatColorMap.current).length
-      chatColorMap.current[teamName] = CHAT_COLORS[idx % CHAT_COLORS.length]
-    }
-    return chatColorMap.current[teamName]
   }
 
   function sendChat() {
@@ -911,7 +928,15 @@ function DraftRoomPageInner() {
     ? scheduledDate.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + scheduledDate.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })
     : ''
 
-  const pendingPickPlayer = pendingPickId != null ? available.find(p => p.id === pendingPickId) : null
+  // A queued player can be outside the loaded list (a search or filter is
+  // on), so the queue's own copy of him fills the confirm card.
+  const pendingPickPlayer: AvailablePlayer | null = pendingPickId == null ? null
+    : available.find(p => p.id === pendingPickId) ?? (() => {
+      const q = queue.find(x => x.player_id === pendingPickId)
+      return q ? { id: q.player_id, name: q.player_name ?? '', position: q.position ?? null, afl_team: q.afl_team ?? null,
+        age: q.age ?? null, sc_avg: null, rating: q.rating ?? null, potential: q.potential ?? null, draft_score: null,
+        position_expected: q.position_expected } : null
+    })()
   const teamOf = (id: number | null | undefined) => {
     const t = state.teams.find(x => x.id === id)
     return t ? { id: t.id, name: t.name, logo: t.logo ?? null, accent: t.accent ?? '#ececf6' } : undefined
@@ -919,24 +944,142 @@ function DraftRoomPageInner() {
   const bannerYourPick = isMyTurn && state.status === 'in_progress'
   const bannerCompleted = state.status === 'completed'
 
-  // Newest pick first, always. (The server sends them oldest first and a live
-  // pick used to be put on top, so the order changed on reload.)
-  const visiblePickHistory = (pickFilterMode === 'mine' && user_team
-    ? state.pick_history.filter(p => p.team_name === user_team.name)
-    : state.pick_history).slice().sort((x, y) => y.pick_number - x.pick_number)
+  // Every slot of the draft, made or to come, for the board and the clubs view.
+  const slotMap = new Map<number, BoardSlot>()
+  for (const u of state.upcoming ?? []) slotMap.set(u.pick_number, { ...u })
+  for (const p of state.pick_history) slotMap.set(p.pick_number, {
+    pick_number: p.pick_number, round: p.round, team_id: p.team_id,
+    via_team_name: p.via_team_name, label: p.label, pick: p,
+  })
+  const slots = [...slotMap.values()].sort((a, b) => a.pick_number - b.pick_number)
+  const nextSlots = (state.upcoming ?? []).slice(state.status === 'scheduled' ? 0 : 1, 14)
+
+  // Drafted players drop out of the queue on screen at once.
+  const pickedSet = new Set(state.picked_player_ids)
+  const visibleQueue = queue.filter(q => !pickedSet.has(q.player_id))
+  const queueRank = new Map(visibleQueue.map((q, i) => [q.player_id, i + 1]))
+  const myNextIdx = user_team ? (state.upcoming ?? []).findIndex(u => u.team_id === user_team.id) : -1
+  const myNext = myNextIdx >= 0 ? { n: state.upcoming![myNextIdx].pick_number, away: myNextIdx } : null
+  const live = state.status === 'in_progress' || state.status === 'paused'
+  const teamByName = (name: string) => state.teams.find(t => t.name === name)
+  const wishlistAvail = available.filter(p => wishlist.ids.has(p.id) && !pickedSet.has(p.id))
+
+  const playerTools = (
+    <>
+      {state.status === 'in_progress' && (
+        <button type="button" className="dr-btn" onClick={() => setShowPassModal(true)} disabled={!canPick} title={canPick ? 'Pass on this pick' : 'You can pass when it is your turn'}>
+          <i className="bi bi-skip-forward"></i>Pass
+        </button>
+      )}
+      <button type="button" className={`dr-btn${weightsOpen ? ' on' : ''}`} onClick={() => setWeightsOpen(o => !o)} title="Adjust your draft value weights">
+        <i className="bi bi-sliders"></i>Values
+      </button>
+    </>
+  )
+
+  const queuePanel = (
+    <>
+      <div className="dr-ph">
+        <div className="dr-seg" role="tablist">
+          <button type="button" role="tab" aria-selected={boardTab === 'queue'} className={boardTab === 'queue' ? 'on' : ''} onClick={() => setBoardTab('queue')}>
+            Queue<span className="dr-tab-n">{visibleQueue.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={boardTab === 'wishlist'} className={boardTab === 'wishlist' ? 'on' : ''} onClick={() => setBoardTab('wishlist')}>
+            Wishlist<span className="dr-tab-n">{wishlistAvail.length}</span>
+          </button>
+        </div>
+        {myNext && (
+          <span className={`dr-mynext${live && myNext.away === 0 ? ' now' : ''}`}
+            title={`Your next pick is ${myNext.n}${myNext.away > 0 ? `, ${myNext.away} pick${myNext.away === 1 ? '' : 's'} from now` : ''}`}>
+            {live && myNext.away === 0 ? 'On the clock' : myNext.away === 0 ? `Pick ${myNext.n} first` : `Pick ${myNext.n} in ${myNext.away}`}
+          </span>
+        )}
+      </div>
+      <div className="dr-scroll">
+        {boardTab === 'queue' ? (
+          visibleQueue.length === 0 ? (
+            <div className="dr-empty">Queue players with <i className="bi bi-bookmark-plus"></i> and drag them into order. If your time runs out, your top player is drafted.</div>
+          ) : (
+            <DraftQueue queue={visibleQueue} clubLogos={clubLogos} canPick={!!canPick}
+              onReorder={reorderQueue} onRemove={removeFromQueue} onPick={pickPlayer} onOpen={openPlayer} />
+          )
+        ) : wishlistAvail.length === 0 ? (
+          <div className="dr-empty">Star a player anywhere on the site and he shows here while he is still available.</div>
+        ) : (
+          <ol className="drq">
+            {wishlistAvail.map(p => {
+              const pos = (p.position || '').split('/')[0]
+              const qi = queueRank.get(p.id)
+              return (
+                <li key={p.id} className="drq-row wl">
+                  <button type="button" className="drq-who" onClick={() => openPlayer(p.id)}>
+                    {p.afl_team && clubLogos[p.afl_team] ? <img src={clubLogos[p.afl_team]} alt="" /> : <span className="drq-nologo" />}
+                    <span className="drq-name">{p.name}</span>
+                  </button>
+                  <span className="drq-pos">{pos && <span className={`draft-pos-chip ${pos.toLowerCase()}${p.position_expected ? ' pos-expected' : ''}`}>{pos}</span>}</span>
+                  <span className={`rt ${rtBand(p.rating)}`}>{p.rating ?? '-'}</span>
+                  <span className={`rt rt-line ${rtBand(p.potential)}`}>{p.potential ?? '-'}</span>
+                  <button type="button" className={`dr-qbtn${qi ? ' on' : ''}`} onClick={() => qi ? removeFromQueue(p.id) : addToQueue(p.id)}
+                    title={qi ? `Number ${qi} in your queue` : 'Add to your queue'} aria-label={qi ? `Take ${p.name} out of your queue` : `Queue ${p.name}`}>
+                    {qi ? <span>{qi}</span> : <i className="bi bi-bookmark-plus"></i>}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </div>
+    </>
+  )
+
+  const chatPanel = (
+    <>
+      {wide && <div className="dr-ph dr-ph-click" onClick={toggleChat} role="button"
+        aria-expanded={chatOpen}>
+        <span className="dr-ph-t">Chat</span>
+        {chatUnread > 0 && <span className="dr-tab-n hot">{chatUnread}</span>}
+        <span className="dr-filters-gap" />
+        <i className={`bi bi-chevron-${chatOpen ? 'down' : 'up'}`}></i>
+      </div>}
+      {(chatOpen || !wide) && (
+        <>
+          <div ref={chatScrollRef} className="dr-scroll dr-msgs">
+            {chatMessages.length === 0 ? (
+              <div className="dr-empty">No messages yet.</div>
+            ) : chatMessages.map((m, i) => m.is_system ? (
+              <div key={i} className="dr-sys">{m.message}</div>
+            ) : (
+              <div key={i} className={`dr-msg${user_team && m.team_name === user_team.name ? ' mine' : ''}`}>
+                <TeamCrest team={(() => { const t = teamByName(m.team_name); return t ? { id: t.id, name: t.name, logo: t.logo ?? null, accent: t.accent ?? '#ececf6' } : { id: 0, name: m.team_name, logo: null, accent: '#ececf6' } })()} size={24} />
+                <div className="dr-msg-body">
+                  <span className="dr-msg-who">{m.team_name}</span>
+                  <span className="dr-msg-text">{m.message}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <form className="dr-say" onSubmit={e => { e.preventDefault(); sendChat() }}>
+            <input type="text" className="draft-filter-input" placeholder="Message the league" maxLength={500}
+              value={chatInput} onChange={e => setChatInput(e.target.value)} aria-label="Chat message" />
+            <button type="submit" className="dr-send" aria-label="Send" disabled={!chatInput.trim()}><i className="bi bi-send-fill"></i></button>
+          </form>
+        </>
+      )}
+    </>
+  )
 
   return (
-    <div>
+    <div className="dr-room">
       <style>{DRAFT_STYLE}</style>
 
       <div className="page-header">
         <div className="page-breadcrumb">
           <Link to={`/leagues/${leagueId}`}>{league.name}</Link> / Draft Room
         </div>
-        <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div className="dr-title">
             <h2 className="mb-0">Draft room</h2>
-            <div className="d-flex align-items-center gap-3 mt-1">
+            <div className="d-flex align-items-center gap-3">
               <span className={`conn-dot${connState === 'connected' ? '' : ' off'}`} title={connState === 'connected' ? 'Connected' : 'Disconnected'}></span>
               <span className={`status-pill status-${state.status.replace('_', '-')}`}>{state.status.replace('_', ' ')}</span>
               <span className="draft-header-info">
@@ -957,6 +1100,17 @@ function DraftRoomPageInner() {
                 <i className={`bi bi-shield${commOverride ? '-fill-check' : ''} me-1`}></i>
                 {commOverride ? 'Override ON' : 'Override'}
               </button>
+              {state.status === 'scheduled' && (editTime ? (
+                <span className="dr-when">
+                  <input type="datetime-local" className="draft-filter-input" value={scheduleInput}
+                    onChange={e => setScheduleInput(e.target.value)} aria-label="Draft start time" />
+                  <button className="btn btn-outline-secondary btn-sm" onClick={() => { updateSchedule(); setEditTime(false) }} style={{ whiteSpace: 'nowrap' }}>Save time</button>
+                </span>
+              ) : (
+                <button className="btn btn-outline-secondary btn-sm" onClick={() => setEditTime(true)}>
+                  <i className="bi bi-clock me-1"></i>Change time
+                </button>
+              ))}
               {state.status === 'scheduled' && (
                 <button className="btn btn-primary btn-sm" onClick={startDraft}>
                   <i className="bi bi-play-fill me-1"></i>Start Draft
@@ -992,89 +1146,65 @@ function DraftRoomPageInner() {
         </div>
       </div>
 
-      {state.status === 'scheduled' ? (
-        <div className="draft-event">
-          <div className="d-flex align-items-center gap-3">
-            <div className="draft-pick-badge scheduled">
-              <i className="bi bi-hourglass-split"></i>
-            </div>
-            <div>
-              <div className="draft-banner-round">Draft Starts In</div>
-              <div className={`draft-event-countdown${countdownLabel === 'Starting soon...' ? ' soon' : ''}`}>
-                {countdownLabel}
-              </div>
-              {scheduledDisplay && <div className="draft-event-time">{scheduledDisplay}</div>}
-            </div>
-          </div>
-          {is_commissioner && (
-            <div className="d-flex align-items-center gap-2">
-              <input
-                type="datetime-local"
-                className="draft-filter-input"
-                value={scheduleInput}
-                onChange={e => setScheduleInput(e.target.value)}
-                style={{ width: 'auto' }}
-              />
-              <button className="btn btn-outline-warning btn-sm" onClick={updateSchedule} style={{ fontSize: '.8125rem', whiteSpace: 'nowrap' }}>
-                <i className="bi bi-clock me-1"></i>Set Time
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className={`draft-banner dn-stage${bannerYourPick ? ' draft-banner-your-pick' : ''}${bannerCompleted ? ' draft-banner-complete' : ''}`}
-          style={{ ['--on' as string]: rgbOf(teamOf(state.current_team_id)?.accent) } as React.CSSProperties}>
-          <div className="d-flex align-items-center gap-3">
-            {!bannerCompleted && <TeamCrest team={teamOf(state.current_team_id)} size={68} />}
-            <div>
-              <div className="draft-banner-round">
-                {bannerCompleted ? 'All picks made' : `${bannerYourPick ? 'You are on the clock' : 'On the clock'}, pick ${state.current_pick || '-'}, round ${state.current_round || '-'}`}
-              </div>
-              <div className="draft-banner-team">
-                {bannerCompleted ? 'Draft Complete' : (state.current_team_name || 'TBD')}
-                {!bannerCompleted && state.current_via_team_name && (
-                  <span style={{ fontSize: '.7em', fontWeight: 600, color: 'var(--kl-text-primary)', marginLeft: 8 }}>via {state.current_via_team_name}</span>
-                )}
-                {!bannerCompleted && state.current_label && (
-                  <span style={{ fontSize: '.6em', fontWeight: 700, color: '#d29922', marginLeft: 8 }}>{state.current_label}</span>
-                )}
-              </div>
-            </div>
-          </div>
-          {session.pick_timer_secs > 0 ? (
-            <div className="draft-timer-block">
-              <span className={`draft-timer${(state.timer_remaining ?? 0) <= 10 && state.timer_remaining != null ? ' timer-urgent' : ''}`}>
-                {bannerCompleted ? '-' : (state.timer_remaining ?? session.pick_timer_secs)}
-              </span>
-              <span className="draft-timer-label">seconds</span>
-            </div>
+      {/* The stage: the countdown, or who is on the clock, and who picks next */}
+      <div className={`dr-stage${bannerYourPick ? ' yours' : ''}${bannerCompleted ? ' done' : ''}${state.status === 'scheduled' ? ' pre' : ''}`}
+        style={{ ['--on' as string]: rgbOf(teamOf(state.current_team_id)?.accent) } as React.CSSProperties}>
+        <div className="dr-stage-id">
+          {state.status === 'scheduled' ? (
+            <span className="dr-stage-icon"><i className="bi bi-hourglass-split"></i></span>
+          ) : !bannerCompleted ? (
+            <TeamCrest team={teamOf(state.current_team_id)} size={54} />
           ) : (
-            <div className="draft-timer-block">
-              <span className="draft-timer-label"><i className="bi bi-infinity me-1"></i>Untimed</span>
-            </div>
+            <span className="dr-stage-icon"><i className="bi bi-check2"></i></span>
           )}
-        </div>
-      )}
-
-      {/* Who picks next, as crests */}
-      {state.upcoming && state.upcoming.length > (state.status === 'scheduled' ? 0 : 1) && (
-        <div className="dn-order">
-          <span className="dn-order-label">{state.status === 'scheduled' ? 'Draft order' : 'Up next'}</span>
-          <div className="dn-order-row">
-            {state.upcoming.slice(state.status === 'scheduled' ? 0 : 1, 14).map(u => {
-              const t = teamOf(u.team_id)
-              return (
-                <span key={u.pick_number} className={`dn-slot${user_team && u.team_id === user_team.id ? ' mine' : ''}`}
-                  title={`Pick ${u.pick_number}: ${t?.name ?? ''}${u.via_team_name ? ` (via ${u.via_team_name})` : ''}`}>
-                  <b>{u.pick_number}</b>
-                  <TeamCrest team={t} size={30} />
-                  <span className="dn-slot-name">{t?.name}</span>
-                </span>
-              )
-            })}
+          <div className="dr-stage-text">
+            <div className="dr-stage-k">
+              {state.status === 'scheduled' ? 'Draft starts in'
+                : bannerCompleted ? `${state.picks_made} picks made`
+                : `${bannerYourPick ? 'You are on the clock' : state.status === 'paused' ? 'Paused' : 'On the clock'}, pick ${state.current_pick ?? '-'}, round ${state.current_round ?? '-'}`}
+            </div>
+            <div className="dr-stage-big">
+              {state.status === 'scheduled' ? (countdownLabel || '-')
+                : bannerCompleted ? 'Draft complete'
+                : (state.current_team_name || 'TBD')}
+              {!bannerCompleted && state.status !== 'scheduled' && state.current_via_team_name && <span className="dr-stage-via">via {state.current_via_team_name}</span>}
+              {!bannerCompleted && state.status !== 'scheduled' && state.current_label && <span className="dr-stage-via">{state.current_label}</span>}
+            </div>
+            {state.status === 'scheduled' && scheduledDisplay && <div className="dr-stage-sub">{scheduledDisplay}</div>}
           </div>
         </div>
-      )}
+
+        {nextSlots.length > 0 && (
+          <div className="dr-next-strip">
+            <span className="dr-next-k">{state.status === 'scheduled' ? 'Order' : 'Next'}</span>
+            <div className="dn-order-row">
+              {nextSlots.map(u => {
+                const t = teamOf(u.team_id)
+                return (
+                  <span key={u.pick_number} className={`dn-slot${user_team && u.team_id === user_team.id ? ' mine' : ''}`}
+                    title={`Pick ${u.pick_number}: ${t?.name ?? ''}${u.via_team_name ? ` (via ${u.via_team_name})` : ''}`}>
+                    <b>{u.pick_number}</b>
+                    <TeamCrest team={t} size={26} />
+                    <span className="dn-slot-name">{t?.name}</span>
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {state.status !== 'scheduled' && !bannerCompleted && (
+          <div className="dr-clock">
+            {session.pick_timer_secs > 0 ? (
+              <span className={`dr-clock-n${(state.timer_remaining ?? 99) <= 10 && state.timer_remaining != null ? ' urgent' : ''}`}>
+                {state.timer_remaining ?? session.pick_timer_secs}
+              </span>
+            ) : (
+              <span className="dr-clock-k">No timer</span>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* The pick is in */}
       {reveal && (
@@ -1103,29 +1233,51 @@ function DraftRoomPageInner() {
         </div>
       )}
 
-      <div className="row g-3">
-        {/* Available players */}
-        <div className="col-lg-7">
-          <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-            <div className="card-header">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <h5 className="mb-0 fw-bold" style={{ fontSize: '.95rem' }}>
-                  <i className="bi bi-people me-2" style={{ color: 'var(--kl-text-primary)' }}></i>Available Players
-                </h5>
-                <div className="d-flex gap-1 align-items-center">
-                  {state.status === 'in_progress' && (
-                    <button className="btn btn-outline-warning py-0 px-2" onClick={() => setShowPassModal(true)} disabled={!canPick} style={{ fontSize: '.8125rem' }} title={canPick ? 'Pass on this pick' : 'You can pass when it’s your turn'}>
-                      <i className="bi bi-skip-forward me-1"></i>Pass
-                    </button>
-                  )}
-                  <button className="btn btn-outline-secondary py-0 px-2" type="button" onClick={() => setWeightsOpen(o => !o)} style={{ fontSize: '.8125rem' }} title="Adjust your draft value weights">
-                    <i className="bi bi-sliders me-1"></i>Values
-                  </button>
-                </div>
+      <div ref={gridRef} className="dr-grid" style={gridH ? { height: gridH } : undefined}>
+        {/* Main panel: players, the board, each club */}
+        <section className="dr-panel dr-main">
+          <div className="dr-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => pickTab('players')}>Players</button>
+            <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => pickTab('board')}>Board<span className="dr-tab-n dr-tab-n-board">{state.picks_made}/{state.total_picks}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'clubs'} className={tab === 'clubs' ? 'on' : ''} onClick={() => pickTab('clubs')}>Clubs</button>
+            {!wide && user_team && (
+              <button type="button" role="tab" aria-selected={tab === 'queue'} className={tab === 'queue' ? 'on' : ''} onClick={() => pickTab('queue')}>Queue<span className="dr-tab-n">{visibleQueue.length}</span></button>
+            )}
+            {!wide && (
+              <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => pickTab('chat')}>Chat{chatUnread > 0 && <span className="dr-tab-n hot">{chatUnread}</span>}</button>
+            )}
+            {wide && tab === 'players' && <span className="dr-tabs-tools">{playerTools}</span>}
+          </div>
+
+          {tab === 'players' && (
+            <>
+              <div className="dr-filters">
+                <input type="text" className="draft-filter-input dr-search" placeholder="Search players" value={search} onChange={e => setSearch(e.target.value)} />
+                <select className="draft-filter-select" value={posFilter} onChange={e => setPosFilter(e.target.value)} aria-label="Position">
+                  <option value="">All positions</option>
+                  <option value="DEF">DEF</option>
+                  <option value="MID">MID</option>
+                  <option value="FWD">FWD</option>
+                  <option value="RUC">RUC</option>
+                </select>
+                <select className="draft-filter-select" value={ageFilter} onChange={e => setAgeFilter(e.target.value)} aria-label="Age">
+                  <option value="">All ages</option>
+                  <option value="new">New to the AFL</option>
+                  <option value="21">U21</option>
+                  <option value="23">U23</option>
+                  <option value="25">U25</option>
+                  <option value="25-30">25-30</option>
+                  <option value="30+">30+</option>
+                </select>
+                <select className="draft-filter-select" value={clubFilter} onChange={e => setClubFilter(e.target.value)} aria-label="Club">
+                  <option value="">All clubs</option>
+                  {clubOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                {!wide && <><span className="dr-filters-gap" />{playerTools}</>}
               </div>
 
               {weightsOpen && (
-                <div className="draft-values-panel">
+                <div className="draft-values-panel dr-values">
                   {WEIGHT_KEYS.map(({ key, label }) => (
                     <div key={key} className="draft-values-row">
                       <span className="draft-values-label">{label}</span>
@@ -1154,7 +1306,7 @@ function DraftRoomPageInner() {
               )}
 
               {positionNeeds && user_team && (
-                <div className="d-flex gap-2 mb-2 flex-wrap">
+                <div className="dr-needs">
                   {(['DEF', 'MID', 'FWD', 'RUC'] as const).map(pos => {
                     const drafted = positionNeeds.drafted[pos] ?? 0
                     const required = positionNeeds.required[pos] ?? 0
@@ -1162,8 +1314,8 @@ function DraftRoomPageInner() {
                     const isBlocked = positionNeeds.blocked_positions.includes(pos)
                     const cls = isBlocked ? 'blocked' : need > 0 ? 'short' : 'met'
                     return (
-                      <span key={pos} className={`draft-need-chip ${cls} np-${pos.toLowerCase()}`} title={isBlocked ? 'BLOCKED' : need > 0 ? `${need} more needed` : 'Requirement met'}>
-                        {pos} {drafted}/{required}{isBlocked && <i className="bi bi-lock-fill" style={{ fontSize: '.8125rem' }}></i>}
+                      <span key={pos} className={`draft-need-chip ${cls} np-${pos.toLowerCase()}`} title={isBlocked ? 'Blocked' : need > 0 ? `${need} more needed` : 'Requirement met'}>
+                        {pos} {drafted}/{required}{isBlocked && <i className="bi bi-lock-fill"></i>}
                       </span>
                     )
                   })}
@@ -1173,329 +1325,103 @@ function DraftRoomPageInner() {
                 </div>
               )}
 
-              <div className="row g-2">
-                <div className="col">
-                  <input type="text" className="draft-filter-input w-100" placeholder="Search players..." value={search} onChange={e => setSearch(e.target.value)} />
-                </div>
-                <div className="col-auto">
-                  <select className="draft-filter-select" value={posFilter} onChange={e => setPosFilter(e.target.value)} style={{ width: 'auto' }}>
-                    <option value="">All Pos</option>
-                    <option value="DEF">DEF</option>
-                    <option value="MID">MID</option>
-                    <option value="FWD">FWD</option>
-                    <option value="RUC">RUC</option>
-                  </select>
-                </div>
-                <div className="col-auto">
-                  <select className="draft-filter-select" value={ageFilter} onChange={e => setAgeFilter(e.target.value)} style={{ width: 'auto' }}>
-                    <option value="">All Ages</option>
-                    <option value="new">New to the AFL</option>
-                    <option value="21">U21</option>
-                    <option value="23">U23</option>
-                    <option value="25">U25</option>
-                    <option value="25-30">25-30</option>
-                    <option value="30+">30+</option>
-                  </select>
-                </div>
-                <div className="col-auto">
-                  <select className="draft-filter-select" value={clubFilter} onChange={e => setClubFilter(e.target.value)} style={{ width: 'auto' }}>
-                    <option value="">All Clubs</option>
-                    {clubOptions.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div className="card-body p-0" style={{ overflowY: 'auto', overflowX: 'auto', maxHeight: '70vh' }}>
-              <table className="table table-sm mb-0 draft-avail-tbl">
-                <thead>
-                  <tr>
-                    {([
-                      ['name', 'Player'],
-                      ['position', 'Pos'],
-                      ['age', 'Age'],
-                      ['sc_avg', statsYr.tag ? `SC ${statsYr.tag}` : 'SC'],
-                      ['rating', 'Rtg'],
-                      ['potential', 'Pot'],
-                      ['outlook_ten', '10+'],
-                      ['draft_score', 'Value'],
-                    ] as const).map(([col, label]) => (
-                      <th key={col} className={`sortable-th${sortColumn === col ? ' active-sort' : ''}`} onClick={() => toggleSort(col)}
-                        title={col === 'outlook_ten' ? 'Chance of 10+ AFL games next year, for players yet to play one' : undefined}>
-                        {label} <i className={`bi sort-icon ${sortIcon(col)}`}></i>
-                      </th>
-                    ))}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedAvailable.map(p => {
-                    const blocked = isPositionBlocked(p.position)
-                    return (
-                      <tr key={p.id} className={blocked ? 'blocked' : undefined}>
-                        <td className="player-name"><div className="dn-cell"><button type="button" className="dn-club dn-open" onClick={() => openPlayer(p.id)} title={`Open ${p.name}'s card`}>{p.afl_team && clubLogos[p.afl_team] ? <img src={clubLogos[p.afl_team]} alt="" /> : <span className="dn-club-gap" />}<span className="dn-nm">{p.name}</span></button>{p.is_new && <span className="pl-mark pl-mark-new">NEW</span>}</div></td>
-                        <td>{p.position && <span className={`draft-pos-chip ${posClass(p.position)}${p.position_expected ? ' pos-expected' : ''}`} title={p.position_expected ? 'Expected position. He has no SuperCoach position yet.' : undefined}>{p.position.split('/')[0]}</span>}</td>
-                        <td style={{ color: 'var(--kl-text-primary)' }}>{p.age ?? '-'}</td>
-                        <td className="stat-cell" style={{ color: '#e8e7f0' }}>{p.sc_avg != null ? p.sc_avg.toFixed(1) : '-'}</td>
-                        <td className="stat-cell"><span className={`rt ${rtBand(p.rating)}`}>{p.rating ?? '–'}</span></td>
-                        <td className="stat-cell"><span className={`rt rt-line ${rtBand(p.potential)}`}>{p.potential ?? '–'}</span></td>
-                        <td className="stat-cell">{(() => {
-                          const o = outlook[String(p.id)]
-                          if (!o || o.ten == null) return '–'
-                          return <OutlookChip o={o} />
-                        })()}</td>
-                        <td className="stat-cell"><span className="draft-stat-chip draft-score">{p.draft_score != null ? p.draft_score.toFixed(1) : '–'}</span></td>
-                        <td className="dn-act">
-                          <div className="d-flex gap-1 justify-content-end align-items-center">
-                            <button
-                              className={`btn btn-sm py-0 px-2 ${queuedIds.has(p.id) ? 'btn-warning' : 'btn-outline-secondary'}`}
-                              onClick={() => queuedIds.has(p.id) ? removeFromQueue(p.id) : addToQueue(p.id)}
-                              title={queuedIds.has(p.id) ? 'Remove from your queue' : 'Add to your pre-draft queue'}
-                              style={{ fontSize: '.8125rem' }}
-                            >
-                              <i className={`bi ${queuedIds.has(p.id) ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus'}`}></i>
-                            </button>
-                            <button
-                              className="btn btn-outline-primary btn-sm py-0 px-2"
-                              onClick={() => canPick && pickPlayer(p.id)}
-                              disabled={!canPick}
-                              title={blocked ? 'Position blocked, draft other positions first' : ''}
-                              style={{ fontSize: '.8125rem' }}
-                            >
-                              {blocked ? <i className="bi bi-lock-fill"></i> : 'Pick'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* Right column */}
-        <div className="col-lg-5">
-          <div className="draft-right-col">
-            {/* Draft board, your pre-draft queue + wishlist */}
-            {user_team && (() => {
-              const wishlistAvail = available.filter(p => wishlist.ids.has(p.id))
-              return (
-                <div className="card" style={{ flexShrink: 0 }}>
-                  <div className="card-header d-flex justify-content-between align-items-center">
-                    <div className="btn-group btn-group-sm" role="group">
-                      <button type="button" className={`btn btn-sm btn-outline-secondary${boardTab === 'queue' ? ' active' : ''}`} onClick={() => setBoardTab('queue')} style={{ fontSize: '.8125rem', padding: '2px 10px' }}>
-                        <i className="bi bi-bookmark-star me-1"></i>Queue{queue.length > 0 ? ` (${queue.length})` : ''}
-                      </button>
-                      <button type="button" className={`btn btn-sm btn-outline-secondary${boardTab === 'wishlist' ? ' active' : ''}`} onClick={() => setBoardTab('wishlist')} style={{ fontSize: '.8125rem', padding: '2px 10px' }}>
-                        <i className="bi bi-star me-1"></i>Wishlist{wishlistAvail.length > 0 ? ` (${wishlistAvail.length})` : ''}
-                      </button>
-                    </div>
-                    {boardTab === 'queue' && queue.length > 0 && (
-                      <span className="badge" style={{ background: '#1e1d21', color: 'var(--kl-text-primary)', fontSize: '.8125rem' }}>auto-pick order</span>
-                    )}
-                  </div>
-                  <div className="card-body p-0" style={{ overflowY: 'auto', maxHeight: 240 }}>
-                    {boardTab === 'queue' ? (
-                      queue.length === 0 ? (
-                        <div className="text-center" style={{ color: 'var(--kl-text-primary)', fontSize: '.8125rem', padding: '14px 16px', lineHeight: 1.5 }}>
-                          Tap <i className="bi bi-bookmark-plus"></i> on a player to queue him. If your timer runs out, the top of your queue is drafted.
-                        </div>
-                      ) : (
-                        <table className="table table-sm mb-0">
-                          <tbody>
-                            {queue.map((q, i) => (
-                              <tr key={q.player_id}>
-                                <td style={{ color: 'var(--kl-text-primary)', width: 22 }}>{i + 1}</td>
-                                <td className="player-name">{q.player_name}</td>
-                                <td className="text-end" style={{ width: 96, whiteSpace: 'nowrap' }}>
-                                  <button className="btn btn-outline-primary btn-sm py-0 px-2" disabled={!canPick} onClick={() => canPick && pickPlayer(q.player_id)} style={{ fontSize: '.8125rem' }}>Pick</button>
-                                  <button className="btn btn-link p-0 ms-2" onClick={() => removeFromQueue(q.player_id)} title="Remove" style={{ color: '#f85149', fontSize: '.8125rem' }}><i className="bi bi-x-lg"></i></button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )
-                    ) : (
-                      wishlistAvail.length === 0 ? (
-                        <div className="text-center" style={{ color: 'var(--kl-text-primary)', fontSize: '.8125rem', padding: '14px 16px', lineHeight: 1.5 }}>
-                          Star a player anywhere on the site and he shows here while he is still available.
-                        </div>
-                      ) : (
-                        <table className="table table-sm mb-0">
-                          <tbody>
-                            {wishlistAvail.map(p => (
-                              <tr key={p.id}>
-                                <td className="player-name">{p.name}</td>
-                                <td style={{ width: 48 }}>{p.position && <span className={`draft-pos-chip ${posClass(p.position)}`}>{p.position.split('/')[0]}</span>}</td>
-                                <td className="text-end" style={{ width: 110, whiteSpace: 'nowrap' }}>
-                                  <button className={`btn btn-sm py-0 px-2 ${queuedIds.has(p.id) ? 'btn-warning' : 'btn-outline-secondary'}`} onClick={() => queuedIds.has(p.id) ? removeFromQueue(p.id) : addToQueue(p.id)} title={queuedIds.has(p.id) ? 'Queued' : 'Add to queue'} style={{ fontSize: '.8125rem' }}>
-                                    <i className={`bi ${queuedIds.has(p.id) ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus'}`}></i>
-                                  </button>
-                                  <button className="btn btn-outline-primary btn-sm py-0 px-2 ms-1" disabled={!canPick} onClick={() => canPick && pickPlayer(p.id)} style={{ fontSize: '.8125rem' }}>Pick</button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )
-                    )}
-                  </div>
-                </div>
-              )
-            })()}
-
-            {/* Pick history */}
-            <div className="card" style={{ flex: 3 }}>
-              <div className="card-header d-flex justify-content-between align-items-center">
-                <div className="d-flex align-items-center gap-2">
-                  <h5 className="mb-0 fw-bold" style={{ fontSize: '.95rem' }}>
-                    <i className="bi bi-clock-history me-2" style={{ color: 'var(--kl-text-primary)' }}></i>Pick History
-                  </h5>
-                  {user_team && (
-                    <div className="btn-group btn-group-sm" role="group">
-                      <button type="button" className={`btn btn-sm btn-outline-secondary${pickFilterMode === 'all' ? ' active' : ''}`} onClick={() => setPickFilterMode('all')} style={{ fontSize: '.8125rem', padding: '2px 8px' }}>All</button>
-                      <button type="button" className={`btn btn-sm btn-outline-secondary${pickFilterMode === 'mine' ? ' active' : ''}`} onClick={() => setPickFilterMode('mine')} style={{ fontSize: '.8125rem', padding: '2px 8px' }}>Mine</button>
-                    </div>
-                  )}
-                </div>
-                <span className="badge" style={{ background: '#1e1d21', color: 'var(--kl-text-primary)', fontSize: '.8125rem' }}>
-                  {state.picks_made}/{state.total_picks}
-                </span>
-              </div>
-              <div className="card-body p-0" style={{ overflowY: 'auto' }}>
-                <table className="table table-sm mb-0 dn-hist-tbl">
-                  <thead className="sticky-top">
-                    <tr><th>#</th><th>Team</th><th>Player</th><th>Pos</th><th>Rtg</th><th>Pot</th></tr>
+              <div className="dr-scroll">
+                <table className="table table-sm mb-0 draft-avail-tbl">
+                  <thead>
+                    <tr>
+                      {([
+                        ['name', 'Player'],
+                        ['position', 'Pos'],
+                        ['age', 'Age'],
+                        ['sc_avg', statsYr.tag ? `SC ${statsYr.tag}` : 'SC'],
+                        ['rating', 'Rtg'],
+                        ['potential', 'Pot'],
+                        ['outlook_ten', '10+'],
+                        ['draft_score', 'Value'],
+                      ] as const).map(([col, label]) => (
+                        <th key={col} className={`sortable-th${sortColumn === col ? ' active-sort' : ''}`} onClick={() => toggleSort(col)}
+                          title={col === 'outlook_ten' ? 'Chance of 10+ AFL games next year, for players yet to play one' : undefined}>
+                          {label} <i className={`bi sort-icon ${sortIcon(col)}`}></i>
+                        </th>
+                      ))}
+                      <th></th>
+                    </tr>
                   </thead>
                   <tbody>
-                    {visiblePickHistory.map(pick => {
-                      const isMine = !!(user_team && pick.team_id === user_team.id)
+                    {sortedAvailable.map(p => {
+                      const blocked = isPositionBlocked(p.position)
+                      const qi = queueRank.get(p.id)
                       return (
-                        <tr key={pick.pick_number} className={isMine ? 'draft-pick-row-mine' : undefined}>
-                          <td className="dn-pickno" title={`Round ${pick.round}`}>{pick.pick_number}</td>
-                          <td>
-                            <span className="dn-teamcell" title={pick.team_name}><TeamCrest team={teamOf(pick.team_id)} size={24} /><span className="dn-teamname">{pick.team_name}</span></span>
-                            {pick.via_team_name && <span style={{ color: 'var(--kl-text-primary)', fontSize: '.85em' }}> via {pick.via_team_name}</span>}
-                            {pick.label && <span style={{ color: '#d29922', fontSize: '.8em', fontWeight: 600 }}> {pick.label}</span>}
+                        <tr key={p.id} className={blocked ? 'blocked' : undefined}>
+                          <td className="player-name"><div className="dn-cell"><button type="button" className="dn-club dn-open" onClick={() => openPlayer(p.id)} title={`Open ${p.name}'s card`}>{p.afl_team && clubLogos[p.afl_team] ? <img src={clubLogos[p.afl_team]} alt="" /> : <span className="dn-club-gap" />}<span className="dn-nm">{p.name}</span></button>{p.is_new && <span className="pl-mark pl-mark-new">NEW</span>}</div></td>
+                          <td>{p.position && <span className={`draft-pos-chip ${posClass(p.position)}${p.position_expected ? ' pos-expected' : ''}`} title={p.position_expected ? 'Expected position. He has no SuperCoach position yet.' : undefined}>{p.position.split('/')[0]}</span>}</td>
+                          <td>{p.age ?? '-'}</td>
+                          <td className="stat-cell">{p.sc_avg != null ? p.sc_avg.toFixed(1) : '-'}</td>
+                          <td className="stat-cell"><span className={`rt ${rtBand(p.rating)}`}>{p.rating ?? '–'}</span></td>
+                          <td className="stat-cell"><span className={`rt rt-line ${rtBand(p.potential)}`}>{p.potential ?? '–'}</span></td>
+                          <td className="stat-cell">{(() => {
+                            const o = outlook[String(p.id)]
+                            if (!o || o.ten == null) return '–'
+                            return <OutlookChip o={o} />
+                          })()}</td>
+                          <td className="stat-cell"><span className="draft-stat-chip draft-score">{p.draft_score != null ? p.draft_score.toFixed(1) : '–'}</span></td>
+                          <td className="dn-act">
+                            <div className="d-flex gap-1 justify-content-end align-items-center">
+                              {user_team && (
+                                <button
+                                  type="button"
+                                  className={`dr-qbtn${qi ? ' on' : ''}`}
+                                  onClick={() => qi ? removeFromQueue(p.id) : addToQueue(p.id)}
+                                  title={qi ? `Number ${qi} in your queue. Click to take him out.` : 'Add to your queue'}
+                                  aria-label={qi ? `Take ${p.name} out of your queue` : `Queue ${p.name}`}
+                                >
+                                  {qi ? <span>{qi}</span> : <i className="bi bi-bookmark-plus"></i>}
+                                </button>
+                              )}
+                              <button
+                                className="btn btn-outline-primary btn-sm py-0 px-2"
+                                onClick={() => canPick && pickPlayer(p.id)}
+                                disabled={!canPick}
+                                title={blocked ? 'Position blocked, draft other positions first' : ''}
+                                style={{ fontSize: '.8125rem' }}
+                              >
+                                {blocked ? <i className="bi bi-lock-fill"></i> : 'Pick'}
+                              </button>
+                            </div>
                           </td>
-                          {pick.is_pass ? (
-                            <><td><span className="draft-pass-tag">PASS</span></td><td></td><td></td><td></td></>
-                          ) : (
-                            <>
-                              <td className="player-name">
-                                <span className="dn-club">
-                                  {pick.player_afl_team && clubLogos[pick.player_afl_team] && <img src={clubLogos[pick.player_afl_team]} alt="" title={pick.player_afl_team} />}
-                                  {pick.player_name}{pick.is_auto_pick && <span className="draft-auto-tag"> (auto)</span>}
-                                </span>
-                              </td>
-                              <td>{pick.player_position && <span className={`draft-pos-chip ${posClass(pick.player_position)}`}>{pick.player_position.split('/')[0]}</span>}</td>
-                              <td><span className={`rt ${rtBand(pick.player_rating ?? null)}`}>{pick.player_rating ?? '-'}</span></td>
-                              <td><span className={`rt rt-line ${rtBand(pick.player_potential ?? null)}`}>{pick.player_potential ?? '-'}</span></td>
-                            </>
-                          )}
                         </tr>
                       )
                     })}
                   </tbody>
                 </table>
               </div>
-            </div>
+            </>
+          )}
 
-            {/* Your team */}
-            {user_team && (
-              <div className="card" style={{ flex: 2 }}>
-                <div className="card-header d-flex justify-content-between align-items-center">
-                  <h5 className="mb-0 fw-bold" style={{ fontSize: '.95rem' }}>
-                    <i className="bi bi-person-badge me-2" style={{ color: '#ececf6' }}></i>{user_team.name}
-                  </h5>
-                  <span className="badge" style={{ background: '#1e1d21', color: 'var(--kl-text-primary)', fontSize: '.8125rem' }}>
-                    {yourTeamPicks.length} players
-                  </span>
-                </div>
-                <div className="card-body p-0" style={{ overflowY: 'auto' }}>
-                  {(() => {
-                    const groups: Record<'DEF'|'MID'|'RUC'|'FWD'|'OTHER', PickHistoryEntry[]> = { DEF: [], MID: [], RUC: [], FWD: [], OTHER: [] }
-                    yourTeamPicks.forEach(p => {
-                      const k = (p.player_position || '').split('/')[0].toUpperCase()
-                      if (k === 'DEF' || k === 'MID' || k === 'RUC' || k === 'FWD') groups[k].push(p)
-                      else groups.OTHER.push(p)
-                    })
-                    return (['DEF','MID','RUC','FWD','OTHER'] as const).map(k => {
-                      if (groups[k].length === 0) return null
-                      const cls = k === 'OTHER' ? '' : k.toLowerCase()
-                      return (
-                        <div key={k}>
-                          <div className={`draft-yt-section ${cls}`}>{k} {groups[k].length}</div>
-                          <table className="table table-sm mb-0">
-                            <tbody>
-                              {groups[k].map(p => (
-                                <tr key={p.pick_number}>
-                                  <td style={{ color: 'var(--kl-text-primary)', width: 30 }}>{p.pick_number}</td>
-                                  <td className="player-name">{p.player_name}</td>
-                                  <td style={{ width: 50 }}>{p.player_position && <span className={`draft-pos-chip ${posClass(p.player_position)}`}>{p.player_position.split('/')[0]}</span>}</td>
-                                  <td style={{ color: 'var(--kl-text-primary)', width: 60 }}>{p.player_afl_team}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    })
-                  })()}
-                </div>
-              </div>
-            )}
-
-            {/* Chat */}
-            <div className="card draft-chat-card">
-              <div className="card-header d-flex justify-content-between align-items-center" style={{ cursor: 'pointer' }} onClick={toggleChat}>
-                <h5 className="mb-0 fw-bold" style={{ fontSize: '.95rem' }}>
-                  <i className="bi bi-chat-dots me-2" style={{ color: '#d29922' }}></i>Draft Chat
-                </h5>
-                <div className="d-flex align-items-center gap-2">
-                  {chatUnread > 0 && <span className="badge" style={{ background: '#f85149', fontSize: '.8125rem', borderRadius: 8 }}>{chatUnread}</span>}
-                  <i className={`bi bi-chevron-down${chatOpen ? '' : ' chat-toggle-collapsed'}`} style={{ color: 'var(--kl-text-primary)', fontSize: '.8125rem', transition: 'transform .2s' }}></i>
-                </div>
-              </div>
-              {chatOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <div ref={chatScrollRef} id="chat-messages" className="card-body p-0" style={{ overflowY: 'auto', padding: '.5rem !important', maxHeight: 180 }}>
-                    {chatMessages.length === 0 ? (
-                      <div className="text-center py-3" style={{ color: 'var(--kl-text-primary)', fontSize: '.8125rem' }}>
-                        <i className="bi bi-chat-dots" style={{ fontSize: '1.2rem' }}></i>
-                      </div>
-                    ) : (
-                      chatMessages.map((m, i) => m.is_system ? (
-                        <div key={i} className="chat-msg-system">{m.message}</div>
-                      ) : (
-                        <div key={i} className="chat-msg">
-                          <span className="chat-msg-name" style={{ color: getChatColor(m.team_name) }}>{m.team_name}</span>
-                          <span className="chat-msg-text">{m.message}</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <div style={{ borderTop: '1px solid rgba(220,218,231,.12)', padding: '8px 12px', display: 'flex', gap: 6 }}>
-                    <input
-                      type="text"
-                      className="draft-filter-input flex-grow-1"
-                      placeholder="Say something..."
-                      maxLength={500}
-                      value={chatInput}
-                      onChange={e => setChatInput(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); sendChat() } }}
-                    />
-                    <button className="btn btn-sm btn-primary" onClick={sendChat} style={{ padding: '4px 12px', whiteSpace: 'nowrap' }}>
-                      <i className="bi bi-send"></i>
-                    </button>
-                  </div>
-                </div>
-              )}
+          {tab === 'board' && (
+            <div className="dr-scroll dr-pad">
+              <DraftBoard slots={slots} teamOf={teamOf} clubLogos={clubLogos} myTeamId={user_team?.id ?? null}
+                currentPick={state.current_pick} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
             </div>
-          </div>
-        </div>
+          )}
+
+          {tab === 'clubs' && (
+            <div className="dr-scroll dr-pad">
+              <ClubHauls slots={slots} teams={state.teams} teamOf={teamOf} clubLogos={clubLogos} myTeamId={user_team?.id ?? null}
+                currentPick={state.current_pick} live={state.status === 'in_progress' || state.status === 'paused'} onOpen={openPlayer} />
+            </div>
+          )}
+
+          {tab === 'queue' && queuePanel}
+          {tab === 'chat' && chatPanel}
+        </section>
+
+        {wide && (
+          <aside className="dr-side">
+            {user_team && <section className="dr-panel dr-qpanel">{queuePanel}</section>}
+            <section className={`dr-panel dr-chatpanel${chatOpen ? '' : ' shut'}`}>{chatPanel}</section>
+          </aside>
+        )}
       </div>
 
       {/* Pick confirmation modal */}
