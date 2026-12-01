@@ -10,6 +10,7 @@
   trade advisor     /leagues/<id>/trade-advisor[/vote|/reset]
   scout dossier     /leagues/<id>/players/<pid>/scout
   columns           /leagues/<id>/columns[/<year>/<round>]
+  win probability   /leagues/<id>/matchup/<fixture>/win-prob
   former players    /leagues/<id>/former-players
   trade block       /leagues/<id>/trade-block[/<entry>]
   past seasons      /leagues/<id>/seasons[/<year>]
@@ -368,6 +369,20 @@ def register_league_extras(spa_api):
         from models.columnist import column
         c = column(league_id, year, rnd)
         return (jsonify(c), 200) if c else (jsonify({"error": "No column for that round"}), 404)
+
+    @spa_api.route("/leagues/<int:league_id>/matchup/<int:fixture_id>/win-prob")
+    @login_required
+    def matchup_win_prob(league_id, fixture_id):
+        """The chance of winning through a matchup (models/win_prob.py)."""
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.database import Fixture
+        f = db.session.get(Fixture, fixture_id)
+        if not f or f.league_id != league_id:
+            return jsonify({"error": "No such matchup"}), 404
+        from models.win_prob import for_fixture
+        return jsonify(for_fixture(fixture_id) or {})
 
     @spa_api.route("/leagues/<int:league_id>/record-book")
     @login_required

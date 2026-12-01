@@ -149,6 +149,20 @@ class LeagueColumn(db.Model):
     __table_args__ = (db.UniqueConstraint("league_id", "year", "afl_round", name="uq_league_column"),)
 
 
+class WinProbSnapshot(db.Model):
+    """A matchup's chance of winning at one moment of a live round, stored by
+    the live score poll (models/win_prob.py)."""
+    __tablename__ = "win_prob_snapshot"
+    id = db.Column(db.Integer, primary_key=True)
+    fixture_id = db.Column(db.Integer, db.ForeignKey("fixture.id"), nullable=False, index=True)
+    taken_at = db.Column(db.DateTime, nullable=False)
+    home_p = db.Column(db.Float, nullable=False)
+    home_proj = db.Column(db.Float)
+    away_proj = db.Column(db.Float)
+    home_now = db.Column(db.Float)
+    away_now = db.Column(db.Float)
+
+
 class PlayerSeasonPosition(db.Model):
     """The positions a player held in a season (2026-12-01). afl_player.position
     is only ever this season's; anything judged after the fact (Coach IQ's best

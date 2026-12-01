@@ -11880,3 +11880,16 @@ button.rb-holder:hover b { text-decoration: underline; text-underline-offset: 3p
 .sd-quotes blockquote { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #fff; }
 .sd-quotes span { font-size: 13px; color: #fff; }
 .sd-news a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Win probability story on the matchup page (components/WinProbStory.tsx, 2026-12-01). */
+.wps { background: #101014; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 16px 20px; margin: 16px 0; color: #fff; }
+.wps-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.wps-h h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.wps-mode { font-size: 13px; font-weight: 600; }
+.wps-legend { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0 6px; font-size: 14px; font-weight: 600; align-items: center; }
+.wps-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wps-chart { height: 240px; }
+.wps-swings { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.wps-swings li { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600;
+  background: linear-gradient(120deg, rgba(var(--tc), .25), rgba(255,255,255,.03) 70%); box-shadow: inset 3px 0 0 rgb(var(--tc)); }
+.wps-swings li b { font-size: 15px; font-weight: 800; }

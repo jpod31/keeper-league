@@ -533,6 +533,14 @@ def _poll_live_scores():
                 # Sync scores (this updates game statuses from Squiggle first,
                 # then scrapes scores if any games are active)
                 changed_data = sync_live_scores(year, active_round)
+                # Win probability: a snapshot per live matchup (models/win_prob.py).
+                try:
+                    from models.database import League
+                    from models.win_prob import snapshot_round
+                    for lg in League.query.all():
+                        snapshot_round(lg.id, year, active_round)
+                except Exception:
+                    logger.warning("win probability snapshot failed", exc_info=True)
 
                 # Broadcast via SocketIO
                 if changed_data:

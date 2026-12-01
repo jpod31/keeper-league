@@ -1,4 +1,5 @@
 import { useParams, Link } from 'react-router'
+import { WinProbStory } from '../../components/WinProbStory'
 import { useFetch } from '../../hooks/useFetch'
 import { Spinner } from '../../components/ui/Spinner'
 import { LeagueSubnav } from '../../components/nav/LeagueSubnav'
@@ -233,6 +234,12 @@ export function MatchupDetailPage() {
           </Link>
         </div>
       </div>
+
+      {/* The story of the match: win probability through the round */}
+      {(fixture.status === 'completed' || fixture.status === 'live') && (
+        <WinProbStory leagueId={leagueId!} fixtureId={fixture.id}
+          homeName={fixture.home_team?.name ?? 'Home'} awayName={fixture.away_team?.name ?? 'Away'} />
+      )}
 
       {/* Ultimate Footy: Category Breakdown */}
       {uf_breakdown && uf_breakdown.length > 0 && (
