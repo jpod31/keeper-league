@@ -79,7 +79,7 @@ function IQRace({ clubs, myId, focus, setFocus }: { clubs: Club[]; myId: number 
       if (d < gap) { const push = (gap - d) / 2; ends[i - 1].y -= push; ends[i].y += push }
     }
   }
-  const step = n > 16 ? 4 : n > 8 ? 2 : 1
+  const step = W < 600 ? (n > 12 ? 6 : 3) : n > 16 ? 4 : n > 8 ? 2 : 1
   return (
     <div ref={box}>
     <div ref={ref} className={`co-race${seen ? ' on' : ''}${focus != null ? ' focus' : ''}`} style={{ height: H }}>
@@ -90,7 +90,7 @@ function IQRace({ clubs, myId, focus, setFocus }: { clubs: Club[]; myId: number 
             <text x={L - 10} y={y(v) + 4} textAnchor="end">{v}</text>
           </g>
         ))}
-        {clubs[0]?.history.map((h, i) => (i % step === 0 || i === n - 1) && (
+        {clubs[0]?.history.map((h, i) => (i % step === 0 || (i === n - 1 && (n - 1) % step >= step / 2)) && (
           <text key={i} x={x(i)} y={H - 8} textAnchor="middle">R{h.round}</text>
         ))}
         {clubs.map((c, k) => {
