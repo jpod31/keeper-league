@@ -272,6 +272,23 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   `counter_of` closes the original as `countered` and links the two
   (`trade.counter_of_id`). Proof: `_mobtest/flow_counter.mjs` (writes, so
   throwaway copy only).
+- **Career games and draftguru matching (2026-12-01).** `models/career_games.py::refresh`
+  (daily): draftguru history (`afl_list_history`) for past seasons plus this
+  season from draftguru or our stats feed, whichever is higher; a record that
+  reaches this season is trusted even when lower; a name two players share
+  uses draftguru only; a listed player draftguru cannot match falls back to
+  his `player_stat` count. `scrapers/draftguru_scraper.match_player_url` is
+  the one matcher (history and draftee profiles): normalised name, nickname
+  variants (`player_sync.variants`), middle initial dropped, the page at his
+  club when two share a name, surname plus first three letters at his club,
+  never one page for two players. Same-name players' history rows are stored
+  as "Name (Club)" (unique key is name, season, club). Before this, exact
+  matching left 57 listed players with no history (Mitchell Edwards read 0
+  after 20 games, so the draft room called him a draftee) and gave same-name
+  players an older namesake's page. STILL OPEN: `scripts/import_player_stats.py`
+  and the stats feed match by name alone, so Sydney's Max King holds St
+  Kilda's Max King's 2020-24 games and a namesake's rows sit on Sam Butler,
+  Will Hayes and others.
 - **Role data from dfsaustralia**: CBA% (`scrapers/cba_scraper.py`,
   `cba_pct`/`cba_trend`) and kick-ins (`scrapers/kickin_scraper.py`,
   `kick_in_pct` = share of his club's kick-ins in the games he played,
