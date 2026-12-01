@@ -852,8 +852,8 @@ function DraftRoomPageInner() {
     setPendingPickId(null)
   }
 
-  function confirmPass() {
-    socket?.emit('pass_pick', { league_id: Number(leagueId) })
+  function confirmPass(rest = false) {
+    socket?.emit('pass_pick', { league_id: Number(leagueId), rest })
     setShowPassModal(false)
   }
 
@@ -994,6 +994,9 @@ function DraftRoomPageInner() {
   const live = state.status === 'in_progress' || state.status === 'paused'
   const teamByName = (name: string) => state.teams.find(t => t.name === name)
   const wishlistAvail = available.filter(p => wishlist.ids.has(p.id) && !pickedSet.has(p.id))
+
+  const passLeft = (state.upcoming ?? []).filter(u => u.team_id === state.current_team_id).length
+  const passWho = state.current_team_id === user_team?.id ? 'You' : (state.current_team_name ?? 'This club')
 
   const playerTools = (
     <>
@@ -1502,15 +1505,21 @@ function DraftRoomPageInner() {
           <div onClick={() => setShowPassModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 1055 }} />
           <div role="dialog" aria-modal="true" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', zIndex: 1060, width: '90%', maxWidth: 360, background: '#151518', border: '1px solid #2a292f', borderRadius: 12 }}>
             <div style={{ borderBottom: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h6 className="fw-bold mb-0" style={{ fontSize: '.9rem' }}>Pass Pick?</h6>
+              <h6 className="fw-bold mb-0" style={{ fontSize: '.9rem' }}>Pass this pick?</h6>
               <button type="button" className="btn-close btn-close-white" onClick={() => setShowPassModal(false)}></button>
             </div>
             <div className="text-center" style={{ padding: '1rem' }}>
-              <div style={{ fontSize: '.85rem', color: 'var(--kl-text-primary)' }}>Are you sure you want to pass on this pick? You won't draft a player this round.</div>
+              <div style={{ fontSize: '.875rem', color: 'var(--kl-text-primary)' }}>
+                The list spot stays open, so it can be filled with an SSP signing once the draft is over.
+                {passLeft > 1 && <> {passWho} {passLeft === 2 ? 'has 1 more pick' : `has ${passLeft - 1} more picks`} after this one.</>}
+              </div>
             </div>
-            <div style={{ borderTop: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', gap: '.5rem' }}>
+            <div style={{ borderTop: '1px solid #2a292f', padding: '.75rem 1rem', display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-outline-secondary btn-sm flex-fill" onClick={() => setShowPassModal(false)}>Cancel</button>
-              <button type="button" className="btn btn-warning btn-sm flex-fill" onClick={confirmPass}>Pass</button>
+              <button type="button" className="btn btn-warning btn-sm flex-fill" onClick={() => confirmPass(false)}>Pass this pick</button>
+              {passLeft > 1 && (
+                <button type="button" className="btn btn-outline-warning btn-sm" style={{ flexBasis: '100%' }} onClick={() => confirmPass(true)}>Pass all {passLeft} remaining picks</button>
+              )}
             </div>
           </div>
         </>

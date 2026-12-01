@@ -197,7 +197,7 @@ def register_draft_events(socketio):
                 emit("error", {"message": "It's not your turn to pick"})
                 return
 
-            pick, error = pass_pick(session.id)
+            pick, error = pass_pick(session.id, rest=bool(data.get("rest")))
             if error:
                 emit("error", {"message": error})
                 return
@@ -224,7 +224,8 @@ def register_draft_events(socketio):
 
             db.session.add(DraftChatMessage(
                 draft_session_id=session.id, user_id=0,
-                team_name=None, message="%s passed" % pick_data["team_name"],
+                team_name=None,
+                message=("%s passed on the rest of their picks" if data.get("rest") else "%s passed") % pick_data["team_name"],
                 is_system=True,
             ))
             db.session.commit()

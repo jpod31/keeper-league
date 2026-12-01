@@ -124,6 +124,10 @@ def draft_room(league_id):
 
     user_team = FantasyTeam.query.filter_by(league_id=league_id, owner_id=current_user.id).first()
     is_commissioner = league.commissioner_id == current_user.id
+    # Before the start the board follows the lists (each club picks as many
+    # as it has open spots), so a delisting shows up here straight away.
+    from models.draft_live import sync_scheduled_board
+    sync_scheduled_board(session)
     state = get_draft_state(session.id)
 
     # Load user's draft weights for the inline panel

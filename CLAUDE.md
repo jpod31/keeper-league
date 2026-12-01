@@ -601,6 +601,18 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   the board draws every empty slot. Proof: `_mobtest/flow_queue_drag.mjs`,
   `_mobtest/flow_draft_room.mjs` (throwaway live copy), `shot_draftroom.mjs`.
   `flow_draft.mjs` predates v6 (its pick-history selectors are gone).
+- **Draft picks = open list spots (Lucas, 2026-12-01).** There is no set
+  number of delistings or picks: each club drafts up to the 45 cap, approved
+  LTIL players not counted (`team_quotas`, `team_list_size`). The board is
+  built in pick order and then `trim_to_quota` keeps each club's first N
+  slots, so later rounds run with only the clubs that still have room.
+  Traded and added picks count toward the same N. Before the start the room
+  rebuilds a scheduled board whenever it no longer matches the lists
+  (`sync_scheduled_board`, on the draft page load); `start_draft` rebuilds
+  it once more and shuts delists and trades. A PASS leaves the spot open for
+  an SSP signing after the draft (the pool opens when the draft completes);
+  the pass dialog also offers "pass all remaining picks" (`pass_pick(rest=True)`).
+  This replaces the 2026-11-04 rule (fixed rounds, full clubs auto-passed).
 - **The left rail is labelled** (icon over word, 84px). The wider rail takes
   room from tables: pool, former players and the draft table drop columns by
   `nth-child` at 1500, 1300, 1180 and 1080px. Check 1280, 1122 and 1024 wide

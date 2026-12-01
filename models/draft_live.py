@@ -116,15 +116,40 @@ def close_delists_for_draft(league_id):
     return closed
 
 
+def team_quotas(league):
+    """team_id -> how many players the club can draft: its open list spots,
+    squad cap minus the list (approved LTIL players do not count). There is
+    no set number of delistings or picks; a club drafts up to the cap."""
+    cap = league.squad_size or 0
+    return {
+        t.id: max(0, cap - team_list_size(league, t.id))
+        for t in FantasyTeam.query.filter_by(league_id=league.id).all()
+    }
+
+
+def trim_to_quota(slots, quotas):
+    """Keep each club's first N slots in pick order, N = its open spots.
+    A club with four spots gets four picks; one with seven gets seven, the
+    extra rounds run with only the clubs that still have room. Traded and
+    added picks count toward the same number, earliest first."""
+    used = {}
+    kept = []
+    for slot in slots:
+        tid = slot["team_id"]
+        if used.get(tid, 0) >= quotas.get(tid, 0):
+            continue
+        used[tid] = used.get(tid, 0) + 1
+        kept.append(slot)
+    return kept
+
+
 def supplemental_slots(league):
     """(draft_type, total_rounds, slots) for a supplemental draft held now."""
     from models.database import SeasonConfig
     from models.draft_picks import ensure_future_picks, read_plan, build_slots
 
-    teams = FantasyTeam.query.filter_by(league_id=league.id).all()
-    cap = league.squad_size or 0
-    free = [max(0, cap - team_list_size(league, t.id)) for t in teams]
-    total_rounds = max(free) if free else 0
+    quotas = team_quotas(league)
+    total_rounds = max(quotas.values()) if quotas else 0
 
     plan = read_plan(SeasonConfig.query.filter_by(
         league_id=league.id, year=league.season_year).first())
@@ -137,8 +162,35 @@ def supplemental_slots(league):
         total_rounds = max([total_rounds] + comp_rounds)
     slots = []
     if total_rounds > 0:
-        slots = build_slots(league.id, league.season_year, plan, total_rounds, offseason)
+        slots = trim_to_quota(
+            build_slots(league.id, league.season_year, plan, total_rounds, offseason), quotas)
+        total_rounds = max((s["round"] for s in slots), default=0)
     return plan["draft_style"], total_rounds, slots
+
+
+def _slot_key(slots):
+    return [(s["round"], s["team_id"], s["original_team_id"], s["label"]) for s in slots]
+
+
+def sync_scheduled_board(session):
+    """A scheduled (not started) supplemental draft follows the lists as they
+    move: a delisting, a trade or an LTIL changes how many picks a club has,
+    so the board is rebuilt when, and only when, it no longer matches.
+    Returns True if it changed. Commits."""
+    if (not session or session.is_mock or session.status != "scheduled"
+            or session.draft_round_type != "supplemental"):
+        return False
+    with _pick_lock:
+        league = db.session.get(League, session.league_id)
+        _, _, slots = supplemental_slots(league)
+        have = DraftPick.query.filter_by(draft_session_id=session.id).order_by(DraftPick.pick_number).all()
+        current = [(p.draft_round, p.team_id, p.original_team_id, p.label) for p in have]
+        if not slots or current == _slot_key(slots):
+            return False
+        changed = refresh_supplemental_slots(session)
+        if changed:
+            db.session.commit()
+        return changed
 
 
 def refresh_supplemental_slots(session):
@@ -207,9 +259,8 @@ def create_draft_session(league_id, supplemental=False, total_rounds_override=No
         # No fixed round cap on supplemental drafts — generate enough rounds for
         # the emptiest team to fill to the squad cap. The squad-cap auto-pass and
         # the all-pass auto-end terminate the draft, not the round count.
-        cap = league.squad_size or 0
-        free = [max(0, cap - team_list_size(league, t.id)) for t in teams]
-        total_rounds = max(free) if free else 0
+        quotas = team_quotas(league)
+        total_rounds = max(quotas.values()) if quotas else 0
         if total_rounds <= 0:
             return None, "Every team is already at the squad cap, no supplemental picks available."
     else:
@@ -231,7 +282,9 @@ def create_draft_session(league_id, supplemental=False, total_rounds_override=No
             ensure_future_picks(league_id)
             comp_rounds = [c["round"] for c in plan["draft_compensation"]]
             total_rounds = max([total_rounds] + comp_rounds)
-        slots = build_slots(league_id, league.season_year, plan, total_rounds, offseason_draft)
+        slots = trim_to_quota(
+            build_slots(league_id, league.season_year, plan, total_rounds, offseason_draft), quotas)
+        total_rounds = max((s["round"] for s in slots), default=total_rounds)
 
     session = DraftSession(
         league_id=league_id,
@@ -589,9 +642,11 @@ def undo_pick(session_id):
                 "team_name": team_name}, None
 
 
-def pass_pick(session_id):
+def pass_pick(session_id, rest=False):
     """Pass on the current pick (supplemental drafts only).
     Marks the pick as passed (no player selected) and advances to next pick.
+    The list spot stays open, for an SSP signing once the draft is over.
+    rest=True passes every pick the club has left in this draft as well.
     Returns (pick, None) on success or (None, error_msg) on failure.
     """
     with _pick_lock:
@@ -616,6 +671,12 @@ def pass_pick(session_id):
         # Mark as passed
         current_pick.is_pass = True
         current_pick.picked_at = datetime.now(timezone.utc)
+        if rest:
+            for later in DraftPick.query.filter_by(
+                    draft_session_id=session_id, team_id=current_pick.team_id, player_id=None
+            ).filter(DraftPick.is_pass == False, DraftPick.id != current_pick.id).all():
+                later.is_pass = True
+                later.picked_at = current_pick.picked_at
 
         # Auto-pass full teams + decide completion (cap-aware for supplementals).
         completed = _resolve_caps_and_completion(session)
