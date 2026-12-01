@@ -1,7 +1,46 @@
 {
-  "version": "3.0.0",
-  "date": "23 Nov 2026",
+  "version": "3.2.0",
+  "date": "1 Dec 2026",
   "entries": [
+    {
+      "version": "3.2.0",
+      "date": "1 Dec 2026",
+      "title": "Draft night and the coaches",
+      "items": [
+        "Draft room rebuilt: drag players up and down your queue, see every pick round by round on the Board and each club's picks under Clubs, and the chat stays on screen",
+        "The draft board lists the whole player pool, ranked by your own draft weights",
+        "Each club drafts until its list is full (45, long-term injury list not counted). Passing ends your draft and the order closes up",
+        "The draft order updates by itself when lists change, before or during the draft",
+        "Coach IQ (League > Coaches): how close each side came to the best 23 it could have named, every round of 2026, as a rating that moves each week. Emergency call-ups count, and your 7s picks are not held against your 23",
+        "Coach profiles: changes a week, total changes, emergency call-ups, zeros with no cover, where your points came from, a week by week view, and every coach side by side",
+        "Coach achievements: 20 badges with bronze, silver and gold steps, earned from the league's whole history",
+        "The Column (League > Column): a column on every round, written from that round's results",
+        "Trade advisor (My Team > Advisor): deals that suit both clubs, based on each club's window. Vote yes or no and it learns what you want",
+        "Scout's dossier on young players' cards: their path to games at their club and the latest news",
+        "How the match swung: win probability through every matchup, replayed for all of 2026",
+        "Trade offers stay open until they are accepted, rejected, countered or cancelled",
+        "Career games corrected for players whose AFL history had not been matched"
+      ]
+    },
+    {
+      "version": "3.1.0",
+      "date": "30 Nov 2026",
+      "title": "Honours, player cards and trades",
+      "items": [
+        "Honours: twelve hard-won honours and the All-League 23, on player cards and the Honour Board (League > Honours)",
+        "Records (League > Records): club, player and match records, the head-to-head grid and the all-time ladder",
+        "New player card: photo, honours, form and a season by season stats table. More details opens the full player page with AFL stats, ratings history and keeper career",
+        "New players get a Before the AFL profile: state league and under-18 numbers, a scouting report and how likely they are to play early. The draft room shows each new player's outlook",
+        "Detailed stats in the player pool: every stat as a season average, every column sortable",
+        "Kick-in numbers in player compare and position ranks",
+        "Trades: make as many offers as you like and counter an offer. When one is accepted, offers that clash with it are withdrawn",
+        "Positions from the official 2027 AFL Fantasy list",
+        "Notes panel on My Team for league and player notes, and notes can be edited",
+        "New squad cards, and Back returns you to the page, filters and scroll you were on",
+        "Honours and records news after each round, and an Honours slide in the season review",
+        "Times shown in Melbourne time"
+      ]
+    },
     {
       "version": "3.0.0",
       "date": "23 Nov 2026",
