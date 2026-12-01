@@ -649,6 +649,55 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   picks left). End early deletes unused slots instead of writing passes.
   Tests: `tests/test_draft_open_spots.py`. Live proof (two coaches, short
   timer, throwaway copy): `_mobtest/flow_draft_night.mjs`.
+- **Engagement build (2026-12-01, docs/ENGAGEMENT_BUILD.md).** Six features
+  Lucas picked, all backdated over 2026 and live:
+  - **Coach IQ** (`models/coach_iq.py`, League > Coaches): each completed
+    round, a club's banked score against the best 23 its named list could
+    field (scipy assignment over the league's slots, positions held THAT
+    season from `player_season_position`, captain doubled only when the
+    season scored captains). Rating starts at 100, each round's result is
+    100 + 5 per 1% above the round's average, the IQ moves 20% of the way to
+    it. Opening Round and the dead last round are out (Season Review rule).
+  - **Positions by season** (`player_season_position`, `models/season_positions.py`):
+    written by the fantasy positions sync for `CURRENT_YEAR`, merged when a
+    player gains a position. 2026 was seeded from
+    `data/backups/keeper_league.pre_fantasy_positions_20261128.db` by
+    `scripts/seed_season_positions.py`. Anything judged after the fact must
+    read these, never `afl_player.position`.
+  - **Coach achievements** (`models/coach_achievements.py`, Coaches >
+    Achievements): 20 badges, three steps each (bronze 1, silver 2, gold 4
+    points), moments and progress; "Shame" badges never score. Late Bloomer
+    needs a real improvement (85+ and 15 over his last season before the
+    draft), not a star taken late in the 270-pick first draft.
+  - **Trade advisor** (`models/trade_advisor.py`, My Team > Advisor,
+    `trades/advisor`): dynasty-model projections for now and three seasons,
+    each club's best 23 by season, window (now / future / both), line ranks;
+    deals valued through both clubs' best 23 weighted by their windows, only
+    deals that help both are pitched. Yes / no votes (`trade_advice_vote`)
+    replay through a logistic model that re-ranks; a lesson is shown once
+    |weight| >= 0.7; a player refused about five times stops being offered.
+    "Build this offer" deep-links the trade builder: `?from=&give=&get=`.
+  - **Scout's dossier** (`models/scout_dossier.py`, on the player card for
+    new and young players): path to games from his club's depth at his role
+    (openings from regulars aged 30+, settled young regulars, the queue of
+    young players already playing, rivals in the same intake); news from an
+    OpenAI web search (`models/scout_news.py`, model gpt-5.4-mini, table
+    `scout_news`), refreshed by `scripts/scout_news.py` and weekly Monday
+    03:30. Card styles live in static/style.css (`.sd-*`): the card opens
+    from the draft room.
+  - **The Column** (`models/columnist.py`, League > Column): a facts pack per
+    round from our own tables, written by gpt-5.5 from those facts only,
+    saved in `league_column` with the facts. Step 8 of `finalize_round`, in a
+    background thread, notifies every coach (type `column`). Backfill:
+    `scripts/write_columns.py --league-id 3 --year 2026` (no notifications).
+  - **Win probability story** (`models/win_prob.py`, matchup page): banked +
+    expected for time left (30% spread), normal approximation. The live poll
+    stores `win_prob_snapshot` rows from 2027; completed rounds without them
+    are replayed game by game from final scores. The older pre-game gauge
+    (`innovation_endpoints.win_probability`, Monte Carlo on ScScore) is
+    separate and unchanged.
+  - The OpenAI key is on the server only (`.env`); run AI jobs there with
+    `set -a; . ./.env; set +a; sudo -E -u keeper venv/bin/python ...`.
 - **The left rail is labelled** (icon over word, 84px). The wider rail takes
   room from tables: pool, former players and the draft table drop columns by
   `nth-child` at 1500, 1300, 1180 and 1080px. Check 1280, 1122 and 1024 wide
@@ -704,7 +753,7 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
 
 ## Test baseline
 
-`python -m pytest -q` -> **121 passed** as of 2026-12-01. The five that failed
+`python -m pytest -q` -> **134 passed** as of 2026-12-01. The five that failed
 for months were stale tests, not bugs: the seed left every player on the
 bench (a roster row with no `position_code` scores nothing), one test built a
 draw by accident, two called a live-scores route removed as dead code (the
