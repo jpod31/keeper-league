@@ -11853,3 +11853,30 @@ button.rb-holder:hover b { text-decoration: underline; text-underline-offset: 3p
 .pn-edit-save, .nd-edit-save { border: 0; background: #fff; color: #050506; }
 .pn-edit-save:disabled, .nd-edit-save:disabled { opacity: 1; background: transparent; border: 1px solid rgba(255,255,255,.3); color: #fff; cursor: not-allowed; }
 .pn-edit-cancel, .nd-edit-cancel { border: 1px solid rgba(255,255,255,.3); background: none; color: #fff; }
+
+/* Scout's dossier on the player card (components/squad/ScoutDossier.tsx, 2026-12-01).
+   Path to games: green clear, amber medium, red hard. */
+.sd-path { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.12); --sd: #3fb950; }
+.sd-path.sd-medium { --sd: #e3b341; } .sd-path.sd-hard { --sd: #ff6b5e; }
+.sd-label { font-size: 15px; font-weight: 900; color: var(--sd); }
+.sd-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.sd-bar i { display: block; height: 100%; background: var(--sd); border-radius: 4px; }
+.sd-score { font-size: 16px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.sd-reasons { margin: 10px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.5; color: #fff; }
+.sd-more { border: 0; background: none; color: #fff; font: 700 13px var(--kl-font); padding: 4px 0; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.sd-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sd-depth { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; color: #fff; }
+.sd-depth th { text-align: left; font-weight: 800; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.sd-depth td { padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.sd-depth .n { text-align: right; font-variant-numeric: tabular-nums; }
+.sd-depth .sd-split td { font-weight: 800; padding-top: 10px; }
+.sd-depth .sd-me td { font-weight: 900; box-shadow: inset 3px 0 0 #fff; }
+.sd-news { margin-top: 14px; }
+.sd-role, .sd-sum, .sd-inj, .sd-src { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: #fff; }
+.sd-inj i { color: #ff6b5e; }
+.sd-quotes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sd-quotes li { padding: 8px 12px; border-left: 3px solid rgba(255,255,255,.35); background: rgba(255,255,255,.04); border-radius: 0 8px 8px 0; }
+.sd-quotes blockquote { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #fff; }
+.sd-quotes span { font-size: 13px; color: #fff; }
+.sd-news a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }

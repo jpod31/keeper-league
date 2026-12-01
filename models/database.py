@@ -123,6 +123,17 @@ class TradeAdviceVote(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class ScoutNews(db.Model):
+    """Latest news on a player for the scout's dossier (models/scout_news.py),
+    one row per player, refreshed by scripts/scout_news.py."""
+    __tablename__ = "scout_news"
+    id = db.Column(db.Integer, primary_key=True)
+    player_id = db.Column(db.Integer, db.ForeignKey("afl_player.id"), nullable=False, unique=True)
+    data = db.Column(db.Text, nullable=False)
+    model = db.Column(db.String(40))
+    generated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class PlayerSeasonPosition(db.Model):
     """The positions a player held in a season (2026-12-01). afl_player.position
     is only ever this season's; anything judged after the fact (Coach IQ's best

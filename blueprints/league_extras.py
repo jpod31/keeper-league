@@ -8,6 +8,7 @@
   coach iq          /leagues/<id>/coach-iq
   achievements      /leagues/<id>/achievements
   trade advisor     /leagues/<id>/trade-advisor[/vote|/reset]
+  scout dossier     /leagues/<id>/players/<pid>/scout
   former players    /leagues/<id>/former-players
   trade block       /leagues/<id>/trade-block[/<entry>]
   past seasons      /leagues/<id>/seasons[/<year>]
@@ -334,6 +335,18 @@ def register_league_extras(spa_api):
         from models.trade_advisor import reset
         reset(team.id)
         return jsonify({"ok": True})
+
+    @spa_api.route("/leagues/<int:league_id>/players/<int:player_id>/scout")
+    @login_required
+    def scout_dossier(league_id, player_id):
+        """Scout's dossier: path to games at his club and the latest news
+        (models/scout_dossier.py, models/scout_news.py)."""
+        league, _team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        from models.scout_dossier import dossier
+        d = dossier(player_id)
+        return (jsonify(d), 200) if d else (jsonify({"error": "No such player"}), 404)
 
     @spa_api.route("/leagues/<int:league_id>/record-book")
     @login_required

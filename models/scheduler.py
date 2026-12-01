@@ -232,6 +232,17 @@ def init_scheduler(app, socketio):
     )
     # AFL career games: daily from our own stats (cheap), and the draftguru
     # games history re-scraped once a year after the AFL season (1 Nov).
+    # Scout's dossier news: weekly, the 40 stalest young players.
+    scheduler.add_job(
+        _refresh_scout_news,
+        "cron",
+        day_of_week="mon",
+        hour=3,
+        minute=30,
+        id="scout_news_weekly",
+        replace_existing=True,
+        max_instances=1,
+    )
     scheduler.add_job(
         _refresh_career_games,
         "cron",
@@ -1071,6 +1082,22 @@ def _precompute_all_analytics():
         except Exception as e:
             _track_failure("analytics_precompute", e)
             logger.exception("Analytics precomputation failed")
+
+
+def _refresh_scout_news():
+    """Weekly: latest news for the scout's dossier (scripts/scout_news.py)."""
+    if not _app:
+        return
+    with _app.app_context():
+        try:
+            import importlib.util, os
+            spec = importlib.util.spec_from_file_location(
+                "scout_news_script", os.path.join(os.path.dirname(__file__), "..", "scripts", "scout_news.py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.run(limit=40, days=14, log=logger.info)
+        except Exception:
+            logger.warning("scout news refresh failed", exc_info=True)
 
 
 def _refresh_career_games():

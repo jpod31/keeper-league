@@ -7,6 +7,7 @@ import { PlayerNotes } from '../ui/PlayerNotes'
 import { Link } from 'react-router'
 import { useRef, useState } from 'react'
 import { SeasonTable, type SeasonTableData } from './SeasonTable'
+import { ScoutDossier } from './ScoutDossier'
 import { Emblem, EmblemStars, emblemLabel, emblemTitle, type Honours } from '../honours/Emblem'
 
 interface PreAfl {
@@ -231,6 +232,7 @@ export function PlayerModal({ player: p, teamLogos, onClose, leagueId: _leagueId
                   <div><b>{pa.verdict.label}</b>{pa.verdict.reasons.slice(1).map((r, i) => <span key={i}>{r}</span>)}</div>
                 </section>
               )}
+              {_leagueId && <ScoutDossier leagueId={_leagueId} playerId={p.id} team={p.afl_team} />}
               {pa.description && (
                 <section className="pmod-sec">
                   <header className="pmod-sec-h"><h3>Scouting report</h3>{pa.honours && <span className="pmod-jhon" title={pa.honour_note || ''}>{pa.honours}</span>}</header>
@@ -264,6 +266,7 @@ export function PlayerModal({ player: p, teamLogos, onClose, leagueId: _leagueId
             </>
           ) : (
             <>
+              {_leagueId && p.age <= 23 && (p.career_games || 0) <= 60 && <ScoutDossier leagueId={_leagueId} playerId={p.id} team={p.afl_team} />}
               {emblems.length > 0 ? (
                 <section className="pmod-honours" aria-label="Honours">
                   <div className="pmod-shelf">
