@@ -63,6 +63,7 @@ import { TradeDetailPage } from './pages/trades/TradeDetailPage'
 import { DialogHost } from './components/ui/dialog'
 import { ScrollMemory } from './lib/pageMemory'
 import { TradeBlockPage } from './pages/trades/TradeBlockPage'
+const TradeAdvisorPage = lazy(() => import('./pages/trades/TradeAdvisorPage').then(m => ({ default: m.TradeAdvisorPage })))
 
 // Comms pages
 import { NotificationsPage } from './pages/comms/NotificationsPage'
@@ -138,6 +139,7 @@ export default function App() {
           {/* Trades */}
           <Route path="trades" element={<TradeCenterPage />} />
           <Route path="trades/propose" element={<TradeProposePage />} />
+          <Route path="trades/advisor" element={<TradeAdvisorPage />} />
           <Route path="trade-block" element={<TradeBlockPage />} />
           <Route path="trades/:tradeId" element={<TradeDetailPage />} />
 

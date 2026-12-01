@@ -109,6 +109,20 @@ class RatingLog(db.Model):
     player = db.relationship("AflPlayer", backref="rating_logs")
 
 
+class TradeAdviceVote(db.Model):
+    """A coach's yes or no on a trade advisor suggestion (models/trade_advisor.py).
+    Replayed in order to learn what he wants; never shown to anyone else."""
+    __tablename__ = "trade_advice_vote"
+    id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("fantasy_team.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    key = db.Column(db.String(120), nullable=False)
+    partner_id = db.Column(db.Integer, db.ForeignKey("fantasy_team.id"))
+    verdict = db.Column(db.Boolean, nullable=False)
+    features = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class PlayerSeasonPosition(db.Model):
     """The positions a player held in a season (2026-12-01). afl_player.position
     is only ever this season's; anything judged after the fact (Coach IQ's best

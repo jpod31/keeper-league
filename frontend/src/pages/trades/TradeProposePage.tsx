@@ -318,6 +318,10 @@ export function TradeProposePage() {
   const deepLinkWith = Number(searchParams.get('with')) || null
   const deepLinkFrom = Number(searchParams.get('from')) || null
   const counterOf = Number(searchParams.get('counter')) || null
+  // The trade advisor's "Build this offer": ?from=<club>&give=1,2&get=3
+  const ids = (k: string) => (searchParams.get(k) || '').split(',').map(Number).filter(Boolean)
+  const deepGive = ids('give')
+  const deepGet = ids('get')
   const deepLinkApplied = useRef(false)
 
   const [data, setData] = useState<ProposeData | null>(null)
@@ -364,6 +368,8 @@ export function TradeProposePage() {
       return
     }
     if (deepLinkFrom) setRecipientId(deepLinkFrom)
+    if (deepGive.length) setGivePlayerIds(new Set(deepGive))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, deepLinkFrom, counter])
 
   useEffect(() => {
@@ -382,6 +388,8 @@ export function TradeProposePage() {
         if (!deepLinkApplied.current && counter && recipientId === counter.with_team_id) {
           setReceivePlayerIds(new Set(counter.receive_player_ids.filter(id => players.some(p => p.id === id))))
           setReceivePickIds(new Set(counter.receive_pick_ids.filter(id => picks.some(p => p.id === id))))
+        } else if (!deepLinkApplied.current && deepGet.length) {
+          setReceivePlayerIds(new Set(deepGet.filter(id => players.some(p => p.id === id))))
         } else if (!deepLinkApplied.current && deepLinkWith
             && players.some(p => p.id === deepLinkWith)) {
           setReceivePlayerIds(new Set([deepLinkWith]))

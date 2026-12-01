@@ -149,6 +149,7 @@ function LeagueShellInner() {
         { label: 'Analytics', icon: 'bi-bar-chart-line', to: `/leagues/${lid}/team/${t.id}/analytics`, key: 'analytics' },
         { label: 'Trades', icon: 'bi-arrow-left-right', to: `/leagues/${lid}/trades`, key: 'trades' },
         { label: 'Trade block', icon: 'bi-megaphone', to: `/leagues/${lid}/trade-block`, key: 'block' },
+        { label: 'Advisor', icon: 'bi-lightbulb', to: `/leagues/${lid}/trades/advisor`, key: 'advisor' },
         ...(league.is_owner ? [
           { label: 'Wishlist', icon: 'bi-star', to: `/leagues/${lid}/team/${t.id}?view=wishlist`, key: 'wishlist', style: { color: '#d29922' } as React.CSSProperties },
         ] : []),
@@ -537,6 +538,7 @@ function LeagueRail({
         { to: `/leagues/${lid}/team/${teamId}/analytics`,         key: 'analytics', label: 'Analytics' },
         { to: `/leagues/${lid}/trades`,                           key: 'trades',    label: 'Trades' },
         { to: `/leagues/${lid}/trade-block`,                      key: 'block',     label: 'Trade block' },
+        { to: `/leagues/${lid}/trades/advisor`,                   key: 'advisor',   label: 'Advisor' },
         { to: `/leagues/${lid}/team/${teamId}?view=wishlist`,     key: 'wishlist',  label: 'Wishlist' },
       ],
     })

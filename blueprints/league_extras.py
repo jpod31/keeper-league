@@ -7,6 +7,7 @@
   record book       /leagues/<id>/record-book
   coach iq          /leagues/<id>/coach-iq
   achievements      /leagues/<id>/achievements
+  trade advisor     /leagues/<id>/trade-advisor[/vote|/reset]
   former players    /leagues/<id>/former-players
   trade block       /leagues/<id>/trade-block[/<entry>]
   past seasons      /leagues/<id>/seasons[/<year>]
@@ -299,6 +300,40 @@ def register_league_extras(spa_api):
             return jsonify({"error": "Not a league member"}), 403
         from models.coach_achievements import build
         return jsonify(build(league_id))
+
+    @spa_api.route("/leagues/<int:league_id>/trade-advisor")
+    @login_required
+    def trade_advisor(league_id):
+        """The trade advisor for the signed-in coach's club: every club's
+        profile and the deals that suit both sides (models/trade_advisor.py)."""
+        league, team = check_league_access(league_id)
+        if not league:
+            return jsonify({"error": "Not a league member"}), 403
+        if not team:
+            return jsonify({"error": "You do not coach a club in this league"}), 404
+        from models.trade_advisor import advise
+        return jsonify(advise(league_id, team.id))
+
+    @spa_api.route("/leagues/<int:league_id>/trade-advisor/vote", methods=["POST"])
+    @login_required
+    def trade_advisor_vote(league_id):
+        league, team = check_league_access(league_id)
+        if not league or not team:
+            return jsonify({"ok": False, "error": "Not a league member"}), 403
+        body = request.get_json(silent=True) or {}
+        from models.trade_advisor import vote
+        ok, err = vote(league_id, team.id, current_user.id, str(body.get("key", "")), bool(body.get("yes")))
+        return jsonify({"ok": ok, "error": err})
+
+    @spa_api.route("/leagues/<int:league_id>/trade-advisor/reset", methods=["POST"])
+    @login_required
+    def trade_advisor_reset(league_id):
+        league, team = check_league_access(league_id)
+        if not league or not team:
+            return jsonify({"ok": False, "error": "Not a league member"}), 403
+        from models.trade_advisor import reset
+        reset(team.id)
+        return jsonify({"ok": True})
 
     @spa_api.route("/leagues/<int:league_id>/record-book")
     @login_required
