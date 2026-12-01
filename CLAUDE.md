@@ -575,8 +575,18 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
   use the player's face. To see it locally, log in as the coach on the clock.
 - **Draft room layout (v6, 2026-12-01)**: page header on one row, a
   stage (countdown or the club on the clock, the next picks as crests, the
-  timer), then a work area sized to the window in JS (`gridH`, floor 330px)
-  so the queue AND the chat are on screen at 1122 x 626. Main panel tabs:
+  timer), then the work area. Since 2026-12-01 (second change that day) the
+  desktop work area is PAGE SCROLL (`.dr-flow`): the main panel runs the
+  length of the list and the window scrolls; the table headings, the side
+  (queue + chat) and, while the draft is live, the stage are sticky. `pin`
+  holds the top bar height and where the pinned things end (CSS vars
+  `--dr-top`, `--dr-stick`); the side's height is written on scroll so it
+  always ends at the window bottom (chat box on screen at 1122 x 626). The
+  old fixed box (`gridH`) showed 3 rows at 1122 x 626. The board lists the
+  WHOLE pool: `/draft/api/available` returns everything unless `limit` is
+  given, and cuts only after ranking by the coach's own weights. Before
+  this it fetched 200 by the stored league value and showed 100; Lucas built
+  a draft plan off that without knowing ("my god it needs to be better"). Main panel tabs:
   Players (the table), Board (`components/draft/DraftBoard.tsx`: every slot
   round by round, made picks as club-coloured cards with the position on the
   top edge), Clubs (each club's picks, yours first). Side: the queue

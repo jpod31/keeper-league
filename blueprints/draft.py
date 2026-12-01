@@ -515,10 +515,13 @@ def api_available_players(league_id):
 
     search = request.args.get("q", "").strip()
     position = request.args.get("pos", "").strip()
-    limit = request.args.get("limit", 100, type=int)
+    # The whole pool by default. The board ranks by each coach's own weights,
+    # so cutting in the database (by the stored league value) before that
+    # ranking would drop players his weights rate highly. Cut after.
+    limit = request.args.get("limit", 0, type=int)
 
     players = get_available_players(session.id, search=search or None,
-                                    position=position or None, limit=limit)
+                                    position=position or None)
 
     # Compute per-user draft scores.
     # Uses a per-weights cache so we don't re-rank all 786 players on
@@ -565,7 +568,7 @@ def api_available_players(league_id):
                 "position_expected": bool(p.position_expected),
             })
         result.sort(key=lambda x: x["draft_score"] or 0, reverse=True)
-        return jsonify(result[:limit])
+        return jsonify(result[:limit] if limit > 0 else result)
 
     return jsonify([])
 

@@ -266,7 +266,7 @@ input[type="range"].draft-slider::-moz-range-thumb {
 }
 
 /* === Draft room v6 (2026-12-01): stage, main panel with tabs, side with
-   queue and chat. The work area is sized to the window (gridH). === */
+   queue and chat. On desktop the page scrolls (pin, .dr-flow). === */
 .dr-room .page-header { margin-bottom: 10px; }
 .dr-title { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .dr-when { display: inline-flex; gap: 6px; align-items: center; }
@@ -293,6 +293,13 @@ input[type="range"].draft-slider::-moz-range-thumb {
 .dr-clock-k { font-size: .875rem; font-weight: 700; color: #ffffff; }
 
 .dr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; min-height: 330px; }
+/* Desktop: page scroll (see pin in the component) */
+.dr-flow { align-items: start; }
+.dr-flow .dr-main { overflow: clip; min-height: calc(100vh - var(--dr-stick, 65px) - 24px); }
+.dr-flow .dr-main .dr-scroll { overflow: visible; flex: none; }
+.dr-flow .draft-avail-tbl thead th { top: var(--dr-stick, 65px); background: #141417 !important; }
+.dr-flow .dr-side { position: sticky; top: calc(var(--dr-stick, 65px) + 12px); height: calc(100vh - var(--dr-stick, 65px) - 24px); min-height: 330px; }
+.dr-stage.stick { position: sticky; top: var(--dr-top, 65px); z-index: 6; background-color: var(--panel); }
 @media (max-width: 1279.98px) { .dr-grid { grid-template-columns: minmax(0, 1fr) 344px; } }
 .dr-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--hair-2); border-radius: 8px; overflow: hidden; }
 .dr-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
@@ -532,10 +539,15 @@ function DraftRoomPageInner() {
   const [chatInput, setChatInput] = useState('')
   const [chatUnread, setChatUnread] = useState(0)
   const chatScrollRef = useRef<HTMLDivElement>(null)
-  // The work area fills what is left of the window, so the queue and the
-  // chat are on screen together without scrolling the page (1122 x 626 too).
+  // Desktop: the main panel runs the length of the page and the page
+  // scrolls, so the player list uses the whole window. The queue and chat
+  // stay pinned beside it, and so do the table's headings. While the draft
+  // is live the stage (who is on the clock, the timer) is pinned too.
+  // stick = how far down the window the pinned things start.
   const gridRef = useRef<HTMLDivElement>(null)
-  const [gridH, setGridH] = useState<number | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const sideRef = useRef<HTMLElement>(null)
+  const [pin, setPin] = useState<{ top: number; stick: number } | null>(null)
 
   const chatVisible = useRef(true)
   const [scheduleInput, setScheduleInput] = useState('')
@@ -595,18 +607,16 @@ function DraftRoomPageInner() {
   // Fetch available players
   const fetchAvailable = useCallback(() => {
     const wParams = WEIGHT_KEYS.map(w => `w_${w.key}=${weights[w.key] ?? 0.2}`).join('&')
-    // The board is fetched best-value first. Draftees have no scoring
-    // history, so they sit low; asking for them (or one club) widens the net.
-    const fetchLimit = clubFilter || ageFilter === 'new' ? 800 : 200
+    // The whole pool, every time: the board is where coaches plan, so a
+    // player missing from it is a player they never see.
     const params = new URLSearchParams()
     params.set('q', search)
     if (posFilter) params.set('pos', posFilter)
-    params.set('limit', String(fetchLimit))
     fetch(`/leagues/${leagueId}/draft/api/available?${params.toString()}&${wParams}`, { credentials: 'same-origin' })
       .then(r => r.json())
       .then((players: AvailablePlayer[]) => setAvailable(Array.isArray(players) ? players : []))
       .catch(() => setAvailable([]))
-  }, [leagueId, search, posFilter, clubFilter, ageFilter === 'new', weights])
+  }, [leagueId, search, posFilter, weights])
 
   // Pre-draft queue
   const fetchQueue = useCallback(() => {
@@ -678,20 +688,41 @@ function DraftRoomPageInner() {
     if (visible) setChatUnread(0)
   }, [wide, chatOpen, tab])
 
-  // Size the work area to the window below it (desktop only). Measured at
-  // rest, from the top of the page, so scrolling does not change it.
+  const stageLive = state?.status === 'in_progress' || state?.status === 'paused'
   useLayoutEffect(() => {
-    if (!wide) { setGridH(null); return }
+    if (!wide) { setPin(null); return }
     const measure = () => {
-      const el = gridRef.current
-      if (!el) return
-      const top = el.getBoundingClientRect().top + window.scrollY
-      setGridH(Math.max(330, Math.round(window.innerHeight - top - 14)))
+      const bar = document.querySelector('header.kl-bar')
+      const top = bar ? Math.round(bar.getBoundingClientRect().height) : 0
+      const stage = stageLive && stageRef.current ? stageRef.current.offsetHeight : 0
+      setPin(prev => (prev && prev.top === top && prev.stick === top + stage) ? prev : { top, stick: top + stage })
     }
     measure()
+    const ro = stageRef.current ? new ResizeObserver(measure) : null
+    if (ro && stageRef.current) ro.observe(stageRef.current)
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [wide, loading, data, state?.status])
+    return () => { window.removeEventListener('resize', measure); ro?.disconnect() }
+  }, [wide, loading, data, stageLive])
+
+  // The side always ends at the bottom of the window, so the chat box is on
+  // screen at rest and once the page is scrolled. Written straight to the
+  // element on scroll, no re-render.
+  useLayoutEffect(() => {
+    if (!wide || !pin) return
+    let raf = 0
+    const fit = () => {
+      raf = 0
+      const side = sideRef.current, grid = gridRef.current
+      if (!side || !grid) return
+      const top = Math.max(grid.getBoundingClientRect().top, pin.stick + 12)
+      side.style.height = `${Math.max(330, Math.round(window.innerHeight - top - 12))}px`
+    }
+    const queue = () => { if (!raf) raf = requestAnimationFrame(fit) }
+    fit()
+    window.addEventListener('scroll', queue, { passive: true })
+    window.addEventListener('resize', queue)
+    return () => { window.removeEventListener('scroll', queue); window.removeEventListener('resize', queue); if (raf) cancelAnimationFrame(raf) }
+  }, [wide, pin, loading, data])
 
   // Socket
   const { socket, state: connState } = useSocket({
@@ -778,7 +809,7 @@ function DraftRoomPageInner() {
       if (vb == null) return -1
       if (typeof va === 'string' && typeof vb === 'string') return dir * va.localeCompare(vb)
       return dir * ((va as number) - (vb as number))
-    }).slice(0, 100)
+    })
   }, [available, ageFilter, clubFilter, sortColumn, sortDir, state, outlook])
 
   const clubOptions = useMemo(() => {
@@ -1069,7 +1100,7 @@ function DraftRoomPageInner() {
   )
 
   return (
-    <div className="dr-room">
+    <div className="dr-room" style={pin ? { ['--dr-top' as string]: `${pin.top}px`, ['--dr-stick' as string]: `${pin.stick}px` } as React.CSSProperties : undefined}>
       <style>{DRAFT_STYLE}</style>
 
       <div className="page-header">
@@ -1147,7 +1178,7 @@ function DraftRoomPageInner() {
       </div>
 
       {/* The stage: the countdown, or who is on the clock, and who picks next */}
-      <div className={`dr-stage${bannerYourPick ? ' yours' : ''}${bannerCompleted ? ' done' : ''}${state.status === 'scheduled' ? ' pre' : ''}`}
+      <div ref={stageRef} className={`dr-stage${bannerYourPick ? ' yours' : ''}${bannerCompleted ? ' done' : ''}${state.status === 'scheduled' ? ' pre' : ''}${wide && stageLive ? ' stick' : ''}`}
         style={{ ['--on' as string]: rgbOf(teamOf(state.current_team_id)?.accent) } as React.CSSProperties}>
         <div className="dr-stage-id">
           {state.status === 'scheduled' ? (
@@ -1233,11 +1264,11 @@ function DraftRoomPageInner() {
         </div>
       )}
 
-      <div ref={gridRef} className="dr-grid" style={gridH ? { height: gridH } : undefined}>
+      <div ref={gridRef} className={`dr-grid${wide ? ' dr-flow' : ''}`}>
         {/* Main panel: players, the board, each club */}
         <section className="dr-panel dr-main">
           <div className="dr-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => pickTab('players')}>Players</button>
+            <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => pickTab('players')}>Players<span className="dr-tab-n">{sortedAvailable.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => pickTab('board')}>Board<span className="dr-tab-n dr-tab-n-board">{state.picks_made}/{state.total_picks}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'clubs'} className={tab === 'clubs' ? 'on' : ''} onClick={() => pickTab('clubs')}>Clubs</button>
             {!wide && user_team && (
@@ -1417,7 +1448,7 @@ function DraftRoomPageInner() {
         </section>
 
         {wide && (
-          <aside className="dr-side">
+          <aside ref={sideRef} className="dr-side">
             {user_team && <section className="dr-panel dr-qpanel">{queuePanel}</section>}
             <section className={`dr-panel dr-chatpanel${chatOpen ? '' : ' shut'}`}>{chatPanel}</section>
           </aside>

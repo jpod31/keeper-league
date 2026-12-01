@@ -111,7 +111,6 @@ export function MockDraftPage() {
     const params = new URLSearchParams()
     params.set('q', search)
     if (posFilter) params.set('pos', posFilter)
-    params.set('limit', '100')
     params.set('mock', '1')
     fetch(`/leagues/${leagueId}/draft/api/available?${params.toString()}&${wParams}`, { credentials: 'same-origin' })
       .then(r => r.json())

@@ -838,9 +838,10 @@ def auto_pick(session_id, team_id):
     return None, "No players available for auto-pick."
 
 
-def get_available_players(session_id, search=None, position=None, limit=100):
-    """Get players not yet drafted in this session.
-    For supplemental drafts, also excludes players already on active rosters.
+def get_available_players(session_id, search=None, position=None, limit=None):
+    """Get players not yet drafted in this session (all of them unless a
+    limit is given). For supplemental drafts, also excludes players already
+    on active rosters.
     """
     session = db.session.get(DraftSession, session_id)
 
@@ -869,7 +870,10 @@ def get_available_players(session_id, search=None, position=None, limit=100):
     if position:
         query = query.filter(AflPlayer.position.ilike(f"%{position}%"))
 
-    return query.order_by(AflPlayer.draft_score.desc().nullslast()).limit(limit).all()
+    query = query.order_by(AflPlayer.draft_score.desc().nullslast())
+    if limit:
+        query = query.limit(limit)
+    return query.all()
 
 
 def get_team_draft_picks(session_id, team_id):
