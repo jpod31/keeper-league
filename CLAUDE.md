@@ -696,6 +696,17 @@ registers more routes onto `leagues_bp`; `spa_api.py` likewise pulls in
     are replayed game by game from final scores. The older pre-game gauge
     (`innovation_endpoints.win_probability`, Monte Carlo on ScScore) is
     separate and unchanged.
+  - **Motion (Lucas: "beautification is key, we dont want static looking
+    shit")**: one orchestrated moment per page, everything else answers an
+    action. Shared pieces in `frontend/src/components/fx`: `useInView`
+    (a CALLBACK ref, so it works for elements that mount after data loads;
+    the first version used a plain ref and never fired on late mounts),
+    `CountUp`, `Sparkline` (styles in static/style.css, `.fx-spark`).
+    Coach IQ draws a pixel-sized SVG race (no stretched viewBox: a
+    non-scaling stroke breaks pathLength dash animation); medals are CSS
+    coins (`.co-coin`) with one sheen; advisor deals leave with a stamp
+    and a throw (framer-motion exit); the column masthead takes the round's
+    top-scoring club's colour and crest. Reduced motion respected throughout.
   - The OpenAI key is on the server only (`.env`); run AI jobs there with
     `set -a; . ./.env; set +a; sudo -E -u keeper venv/bin/python ...`.
 - **The left rail is labelled** (icon over word, 84px). The wider rail takes
