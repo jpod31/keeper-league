@@ -474,6 +474,14 @@ input[type="range"].draft-slider::-moz-range-thumb {
   .dr-room .draft-avail-tbl th:not(:first-child), .dr-room .draft-avail-tbl td:not(:first-child) { padding-left: 3px !important; padding-right: 3px !important; }
   .dr-tabs > button { padding: 8px 9px 9px; font-size: .875rem; gap: 6px; }
   .dr-room { padding-bottom: 80px; }
+  .dr-mclock { position: fixed; left: 0; right: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 7px 14px;
+    background: #141417; border-bottom: 1px solid var(--hair-2); box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  .dr-mclock.yours { background: #ffffff; color: #050506; }
+  .dr-mclock-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 700; font-size: 1rem; line-height: 1.2; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dr-mclock-k { font-size: .8125rem; font-weight: 600; }
+  .dr-mclock-n { flex: none; font-size: 1.6rem; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: inherit; }
+  .dr-mclock-n.urgent { color: #ff3b2e; animation: drUrgent 1s ease-in-out infinite; }
+  .dr-mclock:not(.yours) { color: #ffffff; }
 }
 `
 
@@ -711,6 +719,21 @@ function DraftRoomPageInner() {
     window.addEventListener('resize', measure)
     return () => { window.removeEventListener('resize', measure); ro?.disconnect() }
   }, [wide, loading, data, stageLive])
+
+  // Phone: once the stage scrolls away, a slim clock bar pins under the top
+  // bar so the coach always sees who is picking and the timer.
+  const [mclockTop, setMclockTop] = useState<number | null>(null)
+  useEffect(() => {
+    const el = stageRef.current
+    if (wide || !stageLive || !el) { setMclockTop(null); return }
+    const barH = () => Math.round(document.querySelector('header.kl-bar')?.getBoundingClientRect().height ?? 0)
+    const io = new IntersectionObserver(([e]) => {
+      const gone = !e.isIntersecting && e.boundingClientRect.top < barH() + 1
+      setMclockTop(gone ? barH() : null)
+    }, { rootMargin: `-${barH()}px 0px 0px 0px` })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [wide, stageLive, loading])
 
   // The side always ends at the bottom of the window, so the chat box is on
   // screen at rest and once the page is scrolled. Written straight to the
@@ -1261,6 +1284,21 @@ function DraftRoomPageInner() {
           </div>
         )}
       </div>
+
+      {mclockTop != null && !bannerCompleted && (
+        <div className={`dr-mclock${bannerYourPick ? ' yours' : ''}`} style={{ top: mclockTop }} role="status">
+          <TeamCrest team={teamOf(state.current_team_id)} size={30} />
+          <span className="dr-mclock-name">
+            {bannerYourPick ? 'Your pick' : state.status === 'paused' ? `Paused, ${state.current_team_name || ''}` : (state.current_team_name || 'TBD')}
+            <span className="dr-mclock-k">Pick {state.current_pick ?? '-'}</span>
+          </span>
+          {session.pick_timer_secs > 0 && (
+            <span className={`dr-mclock-n${(state.timer_remaining ?? 99) <= 10 && state.timer_remaining != null ? ' urgent' : ''}`}>
+              {state.timer_remaining ?? session.pick_timer_secs}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* The pick is in */}
       {reveal && (
