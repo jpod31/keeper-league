@@ -709,7 +709,7 @@ def register_league_extras(spa_api):
                     sides[a.to_team_id].append(a.player.name)
                 elif a.future_pick_id and a.future_pick:
                     fp = a.future_pick
-                    sides[a.to_team_id].append(f"{fp.year} R{fp.round_number} pick")
+                    sides[a.to_team_id].append(__import__("models.draft_picks", fromlist=["pick_name"]).pick_name(fp))
             trades.append({
                 "id": t.id, "date": _utc_iso(when),
                 "a_id": t.proposer_team_id, "b_id": t.recipient_team_id,

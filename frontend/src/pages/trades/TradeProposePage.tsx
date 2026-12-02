@@ -31,6 +31,7 @@ interface Pick {
   id: number
   year: number
   round_number: number
+  name?: string
   original_team_id: number
   original_team: string
   is_own: boolean
@@ -132,7 +133,7 @@ function AssetRow({
 
       <span className="tp-row-body">
         <span className="tp-row-name">
-          {isPick ? `${pick!.year}, Round ${pick!.round_number}` : player!.name}
+          {isPick ? (pick!.name || `${pick!.year}, Round ${pick!.round_number}`) : player!.name}
         </span>
         <span className="tp-row-meta">
           {isPick
@@ -586,7 +587,7 @@ export function TradeProposePage() {
                   <button key={pk.id} type="button" className="tp-deal-chip"
                     onClick={() => toggle(givePickIds, pk.id, setGivePickIds)} title="Remove">
                     <span className="tp-club tp-club-pick"><i className="bi bi-ticket-perforated" /></span>
-                    {pk.year} R{pk.round_number}<i className="bi bi-x" />
+                    {pk.name || `${pk.year} R${pk.round_number}`}<i className="bi bi-x" />
                   </button>
                 ))}
                 {outCount === 0 && <span className="tp-deal-hint">nothing yet</span>}
@@ -607,7 +608,7 @@ export function TradeProposePage() {
                   <button key={pk.id} type="button" className="tp-deal-chip"
                     onClick={() => toggle(receivePickIds, pk.id, setReceivePickIds)} title="Remove">
                     <span className="tp-club tp-club-pick"><i className="bi bi-ticket-perforated" /></span>
-                    {pk.year} R{pk.round_number}<i className="bi bi-x" />
+                    {pk.name || `${pk.year} R${pk.round_number}`}<i className="bi bi-x" />
                   </button>
                 ))}
                 {inCount === 0 && <span className="tp-deal-hint">nothing yet</span>}

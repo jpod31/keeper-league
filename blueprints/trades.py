@@ -1,5 +1,6 @@
 """Trade center blueprint: propose, respond, veto, comment, history."""
 
+from models.draft_picks import pick_name
 from models import timefmt
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
@@ -76,7 +77,7 @@ def trade_center(league_id):
             if a.future_pick_id and a.future_pick:
                 return {
                     "kind": "pick",
-                    "name": f"{a.future_pick.year} R{a.future_pick.round_number}",
+                    "name": pick_name(a.future_pick),
                     "year": a.future_pick.year,
                     "round_number": a.future_pick.round_number,
                     "from_team_id": a.from_team_id,
@@ -270,6 +271,7 @@ def trade_propose(league_id):
                     "id": pk.id,
                     "year": pk.year,
                     "round_number": pk.round_number,
+                    "name": pick_name(pk),
                     "original_team_id": pk.original_team_id,
                     "original_team": pk.original_team.name if pk.original_team else "?",
                     "is_own": pk.original_team_id == user_team.id,
@@ -341,6 +343,7 @@ def trade_detail(league_id, trade_id):
                 "id": fp.id if fp else None,
                 "year": fp.year if fp else None,
                 "round_number": fp.round_number if fp else None,
+                "name": pick_name(fp) if fp else None,
                 "original_team_id": fp.original_team_id if fp else None,
                 "original_team": fp.original_team.name if fp and fp.original_team else None,
                 "from_team_id": a.from_team_id,
@@ -567,6 +570,7 @@ def api_team_picks(league_id, team_id):
         "id": p.id,
         "year": p.year,
         "round_number": p.round_number,
+        "name": pick_name(p),
         "original_team": p.original_team.name if p.original_team else "?",
         "is_own": p.original_team_id == team_id,
     } for p in picks])

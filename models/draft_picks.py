@@ -34,10 +34,45 @@ def ladder(league_id, year):
     return list(reversed(reverse_ladder(league_id, year)))
 
 
+def _open_board(league_id):
+    """The supplemental draft laid out and not finished, if any."""
+    from models.database import DraftSession
+    return (DraftSession.query
+            .filter(DraftSession.league_id == league_id, DraftSession.is_mock == False,  # noqa: E712
+                    DraftSession.draft_round_type == "supplemental",
+                    DraftSession.status.in_(("scheduled", "in_progress", "paused")))
+            .order_by(DraftSession.id.desc()).first())
+
+
 def pick_rounds(league):
+    """Rounds of tradeable picks: the set minimum, or every round of the draft
+    already laid out if it runs longer (Lucas: picks past round 4 trade too)."""
     cfg = SeasonConfig.query.filter_by(league_id=league.id, year=league.season_year).first()
     n = cfg.offseason_draft_min_picks if cfg and cfg.offseason_draft_min_picks is not None else 4
+    board = _open_board(league.id)
+    if board and board.total_rounds:
+        n = max(n, board.total_rounds)
     return max(1, n)
+
+
+def pick_name(fp):
+    """What a pick is called. In a draft already laid out it is the literal
+    pick ("Pick 13, round 3"); otherwise the year and round ("2027 R1")."""
+    from models.database import DraftPick
+    if fp is None:
+        return "?"
+    league = db.session.get(League, fp.league_id)
+    board = _open_board(fp.league_id) if league else None
+    if board and fp.year == first_open_year(league):
+        row = (DraftPick.query
+               .filter(DraftPick.draft_session_id == board.id,
+                       DraftPick.draft_round == fp.round_number,
+                       DraftPick.original_team_id == fp.original_team_id)
+               .first())
+        if row is not None:
+            return f"Pick {row.pick_number}, round {fp.round_number}"
+        return f"{fp.year} R{fp.round_number}, not in the draft"
+    return f"{fp.year} R{fp.round_number}"
 
 
 def first_open_year(league):
