@@ -165,6 +165,26 @@ PER_GAME = ("kicks", "handballs", "disposals", "marks", "tackles", "hitouts", "f
             "behinds", "contested_possessions", "uncontested_possessions", "clearances", "inside_fifties", "rebounds")
 
 
+_CUT_SHORT_CLEAR = PER_GAME + ("goals", "goals_avg", "dreamteam_avg", "total_possessions", "kick_percentage",
+                               "disposal_efficiency", "intercepts", "score_involvements", "contested_marks",
+                               "tackles_inside_50", "score_involvement_pct", "contested_possession_rate")
+
+
+def _write(obj, r):
+    """One source row (season totals) onto a StateLeagueStat as per-game averages."""
+    m = r["matches"]
+    obj.team = r["team"] or obj.team
+    obj.matches = m
+    for k in PER_GAME:
+        if r.get(k) is not None:
+            setattr(obj, k, round(r[k] / m, 2))
+    if r.get("goals_total") is not None:
+        obj.goals = r["goals_total"]
+        obj.goals_avg = round(r["goals_total"] / m, 2)
+    if r.get("fantasy") is not None:
+        obj.dreamteam_avg = r["fantasy"]
+
+
 def store(player, rows):
     """Write rows as per-game averages. Returns rows written."""
     from models.database import db, StateLeagueStat
@@ -176,28 +196,52 @@ def store(player, rows):
                 continue  # the feed has this season at least as fully: keep the feed's row
             # the feed stopped mid-season (DFS Australia's 2026 Talent League and SANFL U18 end at round 7): this
             # fuller season replaces it, and the feed's partial-season numbers this source does not carry go
-            for k in PER_GAME + ("goals", "goals_avg", "dreamteam_avg", "total_possessions", "kick_percentage",
-                                 "disposal_efficiency", "intercepts", "score_involvements", "contested_marks",
-                                 "tackles_inside_50", "score_involvement_pct", "contested_possession_rate"):
+            for k in _CUT_SHORT_CLEAR:
                 setattr(exists, k, None)
         obj = exists or StateLeagueStat(player_name=player.name, competition=r["comp"], season=r["season"])
         if not exists:
             db.session.add(obj)
-        m = r["matches"]
         obj.player_id = player.id
-        obj.team = r["team"] or obj.team
-        obj.matches = m
         obj.is_afl_listed = True
-        for k in PER_GAME:
-            if r.get(k) is not None:
-                setattr(obj, k, round(r[k] / m, 2))
-        if r.get("goals_total") is not None:
-            obj.goals = r["goals_total"]
-            obj.goals_avg = round(r["goals_total"] / m, 2)
-        if r.get("fantasy") is not None:
-            obj.dreamteam_avg = r["fantasy"]
+        _write(obj, r)
         n += 1
     return n
+
+
+def _team_key(t):
+    return re.sub(r"[^a-z]", "", (t or "").lower().replace("u18", "").replace("academy", ""))
+
+
+def refill_cut_short(comp, season, below=None, limit=None, log=print):
+    """Every row of a feed season that stopped early (DFS Australia's 2026 Talent League and SANFL U18 end at round
+    7), listed or not, refilled from the player's Rookie Me page when it holds MORE games for that season at the SAME
+    team (a namesake at another club is never taken). Links and listed flags are left as they are.
+    Returns (rows checked, rows refilled)."""
+    from models.database import db, StateLeagueStat
+    q = StateLeagueStat.query.filter_by(competition=comp, season=season)
+    if below:
+        q = q.filter(db.or_(StateLeagueStat.matches.is_(None), StateLeagueStat.matches < below))
+    rows = q.order_by(StateLeagueStat.player_name).all()
+    checked = done = 0
+    for obj in rows:
+        if limit and checked >= limit:
+            break
+        checked += 1
+        best = None
+        for r in fetch_rookieme(obj.player_name):
+            if r["comp"] == comp and r["season"] == season and r["matches"] > (obj.matches or 0)                     and _team_key(r["team"]) == _team_key(obj.team):
+                best = r if best is None or r["matches"] > best["matches"] else best
+        if best:
+            for k in _CUT_SHORT_CLEAR:
+                setattr(obj, k, None)
+            _write(obj, best)
+            done += 1
+            db.session.commit()
+        if checked % 50 == 0:
+            log(f"  {checked}/{len(rows)} checked, {done} refilled")
+        time.sleep(0.3)
+    logger.info("refill %s %s: %d checked, %d refilled", comp, season, checked, done)
+    return checked, done
 
 
 def sync_junior_sources(only_new=True, limit=None, drafted_since=None):

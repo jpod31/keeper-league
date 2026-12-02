@@ -29,3 +29,23 @@ def test_a_shorter_season_never_replaces_a_fuller_one(db, seed_data):
     n = store(p, [{"season": 2026, "comp": "nab", "team": "Western Jets", "matches": 4, "kicks": 46.0}])
     db.session.commit()
     assert n == 0 and r.matches == 15 and r.kicks == 14.5
+
+
+def test_refill_takes_the_fuller_season_at_the_same_team_only(db, monkeypatch):
+    import scrapers.junior_sources as js
+    a = StateLeagueStat(player_name="Unlisted Junior", competition="nab", season=2026, team="Western Jets", matches=4,
+                        kicks=10.0, frees_for=1.0)
+    b = StateLeagueStat(player_name="Namesake Junior", competition="nab", season=2026, team="Oakleigh Chargers", matches=3)
+    db.session.add_all([a, b])
+    db.session.commit()
+    pages = {
+        "Unlisted Junior": [{"season": 2026, "comp": "nab", "team": "Western Jets", "matches": 16, "kicks": 160.0,
+                             "goals_total": 8.0}],
+        "Namesake Junior": [{"season": 2026, "comp": "nab", "team": "Sandringham Dragons", "matches": 17, "kicks": 170.0}],
+    }
+    monkeypatch.setattr(js, "fetch_rookieme", lambda name: pages.get(name, []))
+    monkeypatch.setattr(js.time, "sleep", lambda s: None)
+    checked, done = js.refill_cut_short("nab", 2026, below=20, log=lambda *_: None)
+    assert (checked, done) == (2, 1)
+    assert a.matches == 16 and a.kicks == 10.0 and a.goals == 8.0 and a.frees_for is None and a.player_id is None
+    assert b.matches == 3                # another club's man of the same name is never taken
