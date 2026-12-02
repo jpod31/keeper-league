@@ -483,6 +483,43 @@ input[type="range"].draft-slider::-moz-range-thumb {
   .dr-mclock-n.urgent { color: #ff3b2e; animation: drUrgent 1s ease-in-out infinite; }
   .dr-mclock:not(.yours) { color: #ffffff; }
   .dr-mclock.yours { cursor: pointer; }
+  .dr-mhome { display: flex; flex-direction: column; gap: 12px; }
+  .dr-mlast { display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%; padding: 10px 14px; border-radius: 8px;
+    border: 1px solid var(--hair-2); background: var(--panel); color: #ffffff; }
+  .dr-mlast-k { font-size: .8125rem; font-weight: 700; color: #ffffff; }
+  .dr-mlast-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dr-mlast-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .dr-mlast-who b { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dr-mlast-who span { font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dr-mlast-row img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+  .dr-macts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .dr-macts button { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 8px;
+    border: 1px solid var(--hair-2); background: var(--panel); color: #ffffff; font-weight: 700; font-size: .9375rem; }
+  .dr-macts button i { font-size: 1.05rem; }
+  .dr-macts-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b2e; color: #ffffff; font-size: .8125rem; line-height: 20px; }
+  .dr-mq { overflow: visible; }
+  .dr-mq-head { display: flex; align-items: center; gap: 10px; padding: 14px 14px 4px; }
+  .dr-mq-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .dr-mq-t b { font-size: 1.125rem; font-weight: 700; color: #ffffff; letter-spacing: -.01em; }
+  .dr-mq-t span { font-size: .875rem; font-weight: 600; color: #ffffff; }
+  .dr-mq .dr-scroll { overflow: visible; }
+  .dr-sheet { position: fixed; inset: 0; z-index: 1050; height: auto !important; min-height: 0 !important; border-radius: 0; border: 0;
+    padding-bottom: env(safe-area-inset-bottom); animation: drSheetIn .18s ease-out; }
+  .dr-sheet.shut { display: none; }
+  @keyframes drSheetIn { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .dr-sheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); border-bottom: 1px solid var(--hair-2); flex: none; background: #0c0c0f; }
+  .dr-sheet-t { font-size: 1.125rem; font-weight: 700; color: #ffffff; }
+  .dr-sheet-clock { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 700; color: #ffffff; white-space: nowrap; max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+  .dr-sheet-clock b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .dr-sheet-clock b.urgent { color: #ff3b2e; }
+  .dr-sheet-clock.yours { background: #ffffff; color: #050506; padding: 4px 10px; border-radius: 6px; }
+  .dr-sheet-x { margin-left: auto; height: 38px; padding: 0 14px; border-radius: 6px; border: 0; background: #ffffff; color: #050506; font-weight: 700; font-size: .9375rem; flex: none; }
+  .dr-sheet-clock + .dr-sheet-x { margin-left: 0; }
+  .dr-sheet .dr-needs { display: none; }
+  .dr-mq .dr-mynext { display: none; }
+  .dr-mpos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex-basis: 100%; }
+  .dr-mpos button { height: 38px; border-radius: 6px; border: 1px solid var(--hair-2); background: transparent; color: #ffffff; font-weight: 700; font-size: .875rem; }
+  .dr-mpos button.on { background: #ffffff; color: #050506; border-color: #ffffff; }
   .drq-row { min-height: 52px; }
   .drq-pick, .drq-x { height: 38px; }
   .drq-pick { width: 60px; font-size: .9375rem; }
@@ -696,7 +733,7 @@ function DraftRoomPageInner() {
   // the list (and the chat box) sit between the top bar and the bottom nav.
   const pickTab = (t: typeof mainTab) => {
     setMainTab(t)
-    if (!wide && gridRef.current) {
+    if (!wide && t === 'queue' && gridRef.current) {
       const top = gridRef.current.getBoundingClientRect().top + window.scrollY - 70
       window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
     }
@@ -886,17 +923,20 @@ function DraftRoomPageInner() {
   // Phone: the queue is the coach's home. It opens on the queue when he has
   // one, and his turn brings it up, where any queued player has a Pick button.
   const queueLeft = state ? queue.filter(q => !state.picked_player_ids.includes(q.player_id)).length : 0
-  const phoneQueue = !wide && !!data?.user_team && queueLeft > 0
+  void queueLeft
+  const phoneHome = !wide && !!data?.user_team
   const openedOnQueue = useRef(false)
   useEffect(() => {
-    if (!phoneQueue || openedOnQueue.current) return
+    if (!phoneHome || openedOnQueue.current) return
     openedOnQueue.current = true
     setMainTab('queue')
-  }, [phoneQueue, setMainTab])
+  }, [phoneHome, setMainTab])
   const myTurnLive = isMyTurn && state?.status === 'in_progress'
   const myPickNo = myTurnLive ? state?.current_pick : null
   useEffect(() => {
-    if (myPickNo != null && phoneQueue) pickTab('queue')
+    if (myPickNo == null || !phoneHome) return
+    if (mainTab !== 'players') pickTab('queue')
+    try { navigator.vibrate?.([180, 90, 180]) } catch { /* not supported */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myPickNo])
 
@@ -1351,9 +1391,70 @@ function DraftRoomPageInner() {
       )}
 
       <div ref={gridRef} className={`dr-grid${wide ? ' dr-flow' : ''}`}>
-        {/* Main panel: players, the board, each club */}
-        <section className="dr-panel dr-main">
-          <div className="dr-tabs" role="tablist">
+        {/* Phone: the coach's home is his queue; everything else opens as a sheet */}
+        {!wide && (
+          <div className="dr-mhome">
+            {(() => {
+              const last = [...state.pick_history].reverse().find(p => !p.is_pass && p.player_name)
+              if (!last || state.status === 'scheduled') return null
+              const t = teamOf(last.team_id)
+              const logo = last.player_afl_team ? clubLogos[last.player_afl_team] : undefined
+              return (
+                <button type="button" className="dr-mlast" onClick={() => last.player_id && openPlayer(last.player_id)}>
+                  <span className="dr-mlast-k">Last pick, {last.pick_number}</span>
+                  <span className="dr-mlast-row">
+                    <TeamCrest team={t} size={28} />
+                    <span className="dr-mlast-who"><b>{last.player_name}</b><span>{last.team_name}{last.is_auto_pick ? ', auto pick' : ''}</span></span>
+                    {logo && <img src={logo} alt="" />}
+                    {last.player_position && <span className={`draft-pos-chip ${posClass(last.player_position)}`}>{last.player_position.split('/')[0]}</span>}
+                  </span>
+                </button>
+              )
+            })()}
+            <div className="dr-macts">
+              <button type="button" onClick={() => setMainTab('players')}><i className="bi bi-search"></i>Players</button>
+              <button type="button" onClick={() => setMainTab('board')}><i className="bi bi-grid-3x3-gap"></i>Board</button>
+              <button type="button" onClick={() => setMainTab('chat')}><i className="bi bi-chat"></i>Chat{chatUnread > 0 && <span className="dr-macts-n">{chatUnread}</span>}</button>
+            </div>
+            {user_team && (
+              <section className="dr-panel dr-mq">
+                <div className="dr-mq-head">
+                  <div className="dr-mq-t">
+                    <b>{bannerYourPick ? 'Pick from your queue' : 'Your queue'}</b>
+                    {positionNeeds && <span>{positionNeeds.picks_left === 1 ? '1 pick left' : `${positionNeeds.picks_left} picks left`}, list {positionNeeds.list_size} of {positionNeeds.squad_size}</span>}
+                  </div>
+                  {bannerYourPick && (
+                    <button type="button" className="dr-btn" onClick={() => setShowPassModal(true)}><i className="bi bi-skip-forward"></i>Pass</button>
+                  )}
+                </div>
+                {queuePanel}
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* Main panel: players, the board, each club (a full-screen sheet on phones) */}
+        <section className={`dr-panel dr-main${!wide ? ` dr-sheet${tab === 'queue' ? ' shut' : ''}` : ''}`}>
+          {!wide && (
+            <div className="dr-sheet-head">
+              {tab === 'board' || tab === 'clubs' ? (
+                <div className="dr-seg" role="tablist">
+                  <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => setMainTab('board')}>Board</button>
+                  <button type="button" role="tab" aria-selected={tab === 'clubs'} className={tab === 'clubs' ? 'on' : ''} onClick={() => setMainTab('clubs')}>Clubs</button>
+                </div>
+              ) : (
+                <b className="dr-sheet-t">{tab === 'chat' ? 'Chat' : 'Players'}</b>
+              )}
+              {stageLive && !bannerCompleted && (
+                <span className={`dr-sheet-clock${bannerYourPick ? ' yours' : ''}`}>
+                  {bannerYourPick ? 'Your pick' : (state.current_team_name || '')}
+                  {session.pick_timer_secs > 0 && <b className={(state.timer_remaining ?? 99) <= 10 && state.timer_remaining != null ? 'urgent' : ''}>{state.timer_remaining ?? session.pick_timer_secs}</b>}
+                </span>
+              )}
+              <button type="button" className="dr-sheet-x" onClick={() => setMainTab('queue')} aria-label="Close">Done</button>
+            </div>
+          )}
+          {wide && <div className="dr-tabs" role="tablist">
             {!wide && user_team && (
               <button type="button" role="tab" aria-selected={tab === 'queue'} className={tab === 'queue' ? 'on' : ''} onClick={() => pickTab('queue')}>Queue<span className="dr-tab-n">{visibleQueue.length}</span></button>
             )}
@@ -1364,20 +1465,27 @@ function DraftRoomPageInner() {
               <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => pickTab('chat')}>Chat{chatUnread > 0 && <span className="dr-tab-n hot">{chatUnread}</span>}</button>
             )}
             {wide && tab === 'players' && <span className="dr-tabs-tools">{playerTools}</span>}
-          </div>
+          </div>}
 
           {tab === 'players' && (
             <>
               <div className="dr-filters">
                 <input type="text" className="draft-filter-input dr-search" placeholder="Search players" value={search} onChange={e => setSearch(e.target.value)} />
-                <select className="draft-filter-select" value={posFilter} onChange={e => setPosFilter(e.target.value)} aria-label="Position">
+                {!wide && (
+                  <div className="dr-mpos" role="group" aria-label="Position">
+                    {['', 'DEF', 'MID', 'FWD', 'RUC'].map(ps => (
+                      <button key={ps || 'all'} type="button" className={posFilter === ps ? 'on' : ''} onClick={() => setPosFilter(ps)}>{ps || 'All'}</button>
+                    ))}
+                  </div>
+                )}
+                {wide && <select className="draft-filter-select" value={posFilter} onChange={e => setPosFilter(e.target.value)} aria-label="Position">
                   <option value="">All positions</option>
                   <option value="DEF">DEF</option>
                   <option value="MID">MID</option>
                   <option value="FWD">FWD</option>
                   <option value="RUC">RUC</option>
-                </select>
-                <select className="draft-filter-select" value={ageFilter} onChange={e => setAgeFilter(e.target.value)} aria-label="Age">
+                </select>}
+                {wide && <select className="draft-filter-select" value={ageFilter} onChange={e => setAgeFilter(e.target.value)} aria-label="Age">
                   <option value="">All ages</option>
                   <option value="new">New to the AFL</option>
                   <option value="21">U21</option>
@@ -1385,12 +1493,11 @@ function DraftRoomPageInner() {
                   <option value="25">U25</option>
                   <option value="25-30">25-30</option>
                   <option value="30+">30+</option>
-                </select>
-                <select className="draft-filter-select" value={clubFilter} onChange={e => setClubFilter(e.target.value)} aria-label="Club">
+                </select>}
+                {wide && <select className="draft-filter-select" value={clubFilter} onChange={e => setClubFilter(e.target.value)} aria-label="Club">
                   <option value="">All clubs</option>
                   {clubOptions.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                {!wide && <><span className="dr-filters-gap" />{playerTools}</>}
+                </select>}
               </div>
 
               {weightsOpen && (
@@ -1544,7 +1651,7 @@ function DraftRoomPageInner() {
             </div>
           )}
 
-          {tab === 'queue' && queuePanel}
+          {wide && tab === 'queue' && queuePanel}
           {tab === 'chat' && chatPanel}
         </section>
 

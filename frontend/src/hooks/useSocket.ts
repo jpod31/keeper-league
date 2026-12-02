@@ -44,7 +44,9 @@ export function useSocket({ namespace, onConnect, events }: UseSocketOptions) {
     const handlers: Array<[string, (p: unknown) => void]> = []
     const registered = eventsRef.current ?? {}
     for (const [name, handler] of Object.entries(registered)) {
-      const wrapped = (payload: unknown) => handler(payload)
+      // Call the latest handler, not the first render's: a handler that
+      // refetches must see the page's current filters.
+      const wrapped = (payload: unknown) => (eventsRef.current?.[name] ?? handler)(payload)
       socket.on(name, wrapped)
       handlers.push([name, wrapped])
     }
