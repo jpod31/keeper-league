@@ -28,18 +28,18 @@ METHOD_LABEL = {
 
 
 def draft_label(session):
-    """What to call a draft: "2026 draft", "2026 mid-season draft",
-    "2026 off-season draft". A supplemental draft held from September to
-    February is the off-season one for the season that has just ended."""
+    """What to call a draft: "2026 draft" (the off-season one, held from
+    September to February for the season that has just ended), "2026
+    mid-season draft", or "2026 initial draft" (the league's first)."""
     when = session.started_at or session.completed_at or session.scheduled_start
     if not when:
         return "Draft"
     if session.draft_round_type != "supplemental":
-        return f"{when.year} draft"
+        return f"{when.year} initial draft"
     if when.month >= 9:
-        return f"{when.year} off-season draft"
+        return f"{when.year} draft"
     if when.month <= 2:
-        return f"{when.year - 1} off-season draft"
+        return f"{when.year - 1} draft"
     return f"{when.year} mid-season draft"
 
 

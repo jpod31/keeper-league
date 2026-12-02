@@ -617,7 +617,7 @@ export function NewSeasonPage() {
                 year={view.to_year}
                 value={s}
                 onChange={p => { setForm(f => (f ? { ...f, ...p } : f)); setConfirming(false) }}
-                addedFor={`the ${view.to_year} off-season draft`}
+                addedFor={`the ${view.to_year} draft`}
               />
             </div>
 

@@ -1,6 +1,7 @@
 """Live draft session management: creation, pick order, making picks, auto-pick, queues."""
 
 from models import timefmt
+from models.player_history import draft_label
 import threading
 from datetime import datetime, timezone
 
@@ -705,19 +706,18 @@ def make_pick(session_id, player_id, is_auto=False, expected_pick_id=None):
                         user_id=t.owner_id,
                         league_id=session.league_id,
                         notif_type="list_change",
-                        title=f"{team_name} selected {player_name} (Supplemental Draft)",
+                        title=f"{team_name} selected {player_name} ({draft_label(session)})",
                     )
 
             # Draft completed notification
             if completed:
-                draft_label = "Supplemental draft" if is_supplemental else "Draft"
                 all_teams = FantasyTeam.query.filter_by(league_id=session.league_id).all()
                 for t in all_teams:
                     create_notification(
                         user_id=t.owner_id,
                         league_id=session.league_id,
                         notif_type="list_change",
-                        title=f"{draft_label} completed",
+                        title=f"{draft_label(session).capitalize()} completed",
                         body=timefmt.when(session.completed_at, year=True),
                     )
 
@@ -815,14 +815,13 @@ def pass_pick(session_id, rest=False, expected_pick_id=None):
         # Draft completed notification (via pass)
         if completed and not session.is_mock:
             from models.notification_manager import create_notification
-            draft_label = "Supplemental draft" if session.draft_round_type == "supplemental" else "Draft"
             all_teams = FantasyTeam.query.filter_by(league_id=session.league_id).all()
             for t in all_teams:
                 create_notification(
                     user_id=t.owner_id,
                     league_id=session.league_id,
                     notif_type="list_change",
-                    title=f"{draft_label} completed",
+                    title=f"{draft_label(session).capitalize()} completed",
                     body=timefmt.when(session.completed_at, year=True),
                 )
 

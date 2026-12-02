@@ -76,7 +76,7 @@ export function DraftPlanCard({ leagueId }: { leagueId: string }) {
     }
   }
 
-  const draftName = data.offseason ? `the ${data.year} off-season draft` : 'the off-season draft'
+  const draftName = data.offseason ? `the ${data.year} draft` : 'the off-season draft'
 
   return (
     <section className="dpc" aria-labelledby="dpc-title">
