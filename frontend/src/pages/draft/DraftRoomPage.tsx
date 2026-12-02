@@ -482,6 +482,11 @@ input[type="range"].draft-slider::-moz-range-thumb {
   .dr-mclock-n { flex: none; font-size: 1.6rem; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: inherit; }
   .dr-mclock-n.urgent { color: #ff3b2e; animation: drUrgent 1s ease-in-out infinite; }
   .dr-mclock:not(.yours) { color: #ffffff; }
+  .dr-mclock.yours { cursor: pointer; }
+  .drq-row { min-height: 52px; }
+  .drq-pick, .drq-x { height: 38px; }
+  .drq-pick { width: 60px; font-size: .9375rem; }
+  .drq-row:has(.drq-pick) { grid-template-columns: 20px 28px minmax(0, 1fr) 42px 34px 34px 60px; }
 }
 `
 
@@ -877,6 +882,23 @@ function DraftRoomPageInner() {
 
   const isMyTurn = !!(data?.user_team && state?.current_team_id === data.user_team.id)
   const canPick = state?.status === 'in_progress' && (isMyTurn || (data?.is_commissioner && commOverride))
+
+  // Phone: the queue is the coach's home. It opens on the queue when he has
+  // one, and his turn brings it up, where any queued player has a Pick button.
+  const queueLeft = state ? queue.filter(q => !state.picked_player_ids.includes(q.player_id)).length : 0
+  const phoneQueue = !wide && !!data?.user_team && queueLeft > 0
+  const openedOnQueue = useRef(false)
+  useEffect(() => {
+    if (!phoneQueue || openedOnQueue.current) return
+    openedOnQueue.current = true
+    setMainTab('queue')
+  }, [phoneQueue, setMainTab])
+  const myTurnLive = isMyTurn && state?.status === 'in_progress'
+  const myPickNo = myTurnLive ? state?.current_pick : null
+  useEffect(() => {
+    if (myPickNo != null && phoneQueue) pickTab('queue')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myPickNo])
 
   function isPositionBlocked(playerPos: string | null): boolean {
     if (!positionNeeds || !positionNeeds.blocked_positions.length || !playerPos) return false
@@ -1286,7 +1308,8 @@ function DraftRoomPageInner() {
       </div>
 
       {mclockTop != null && !bannerCompleted && (
-        <div className={`dr-mclock${bannerYourPick ? ' yours' : ''}`} style={{ top: mclockTop }} role="status">
+        <div className={`dr-mclock${bannerYourPick ? ' yours' : ''}`} style={{ top: mclockTop }} role="status"
+          onClick={() => { if (bannerYourPick && user_team) pickTab('queue') }}>
           <TeamCrest team={teamOf(state.current_team_id)} size={30} />
           <span className="dr-mclock-name">
             {bannerYourPick ? 'Your pick' : state.status === 'paused' ? `Paused, ${state.current_team_name || ''}` : (state.current_team_name || 'TBD')}
@@ -1331,12 +1354,12 @@ function DraftRoomPageInner() {
         {/* Main panel: players, the board, each club */}
         <section className="dr-panel dr-main">
           <div className="dr-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => pickTab('players')}>Players<span className="dr-tab-n">{sortedAvailable.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => pickTab('board')}>Board<span className="dr-tab-n dr-tab-n-board">{state.picks_made}/{state.total_picks}</span></button>
-            <button type="button" role="tab" aria-selected={tab === 'clubs'} className={tab === 'clubs' ? 'on' : ''} onClick={() => pickTab('clubs')}>Clubs</button>
             {!wide && user_team && (
               <button type="button" role="tab" aria-selected={tab === 'queue'} className={tab === 'queue' ? 'on' : ''} onClick={() => pickTab('queue')}>Queue<span className="dr-tab-n">{visibleQueue.length}</span></button>
             )}
+            <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'on' : ''} onClick={() => pickTab('players')}>Players<span className="dr-tab-n">{sortedAvailable.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => pickTab('board')}>Board<span className="dr-tab-n dr-tab-n-board">{state.picks_made}/{state.total_picks}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'clubs'} className={tab === 'clubs' ? 'on' : ''} onClick={() => pickTab('clubs')}>Clubs</button>
             {!wide && (
               <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => pickTab('chat')}>Chat{chatUnread > 0 && <span className="dr-tab-n hot">{chatUnread}</span>}</button>
             )}
