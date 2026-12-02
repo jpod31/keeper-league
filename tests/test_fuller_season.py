@@ -43,7 +43,7 @@ def test_refill_takes_the_fuller_season_at_the_same_team_only(db, monkeypatch):
                              "goals_total": 8.0}],
         "Namesake Junior": [{"season": 2026, "comp": "nab", "team": "Sandringham Dragons", "matches": 17, "kicks": 170.0}],
     }
-    monkeypatch.setattr(js, "fetch_rookieme", lambda name: pages.get(name, []))
+    monkeypatch.setattr(js, "fetch_rookieme", lambda name, numbered=False: pages.get(name, []))
     monkeypatch.setattr(js.time, "sleep", lambda s: None)
     checked, done = js.refill_cut_short("nab", 2026, below=20, log=lambda *_: None)
     assert (checked, done) == (2, 1)

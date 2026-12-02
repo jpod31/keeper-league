@@ -43,6 +43,7 @@ ROOKIEME_COMPS = {
     "sanfl u18": "sanflu18",
     "sanfl under 18": "sanflu18",
     "coates talent league": "nab",
+    "coates talent league boys": "nab",       # the caption on Rookie Me since 2025 (2026-12-03: every Talent League table was skipped)
     "nab league": "nab",
 }
 
@@ -145,15 +146,22 @@ def parse_rookieme(page):
     return out
 
 
-def fetch_rookieme(name):
-    try:
-        code, page = _get(f"https://central.rookieme.com/afl/player/{slug(name)}/")
-    except Exception as e:
-        logger.debug("rookieme fetch failed %s: %s", name, e)
-        return []
-    if code != 200 or name.lower() not in _clean(page).lower():
-        return []
-    return parse_rookieme(page)
+def fetch_rookieme(name, numbered=False):
+    """His Rookie Me rows. With numbered, also the site's numbered pages for the name (kobe-williams-2): the site
+    splits one man over two pages at times, and holds namesakes there, so only a caller that checks the team (the
+    refill) may ask for them."""
+    out = []
+    base = slug(name)
+    for s in ((base, base + "-2", base + "-3") if numbered else (base,)):
+        try:
+            code, page = _get(f"https://central.rookieme.com/afl/player/{s}/")
+        except Exception as e:
+            logger.debug("rookieme fetch failed %s: %s", s, e)
+            continue
+        if code != 200 or name.lower() not in _clean(page).lower():
+            continue
+        out += parse_rookieme(page)
+    return out
 
 
 # ── store ────────────────────────────────────────────────────────────────
@@ -228,7 +236,7 @@ def refill_cut_short(comp, season, below=None, limit=None, log=print):
             break
         checked += 1
         best = None
-        for r in fetch_rookieme(obj.player_name):
+        for r in fetch_rookieme(obj.player_name, numbered=True):
             if r["comp"] == comp and r["season"] == season and r["matches"] > (obj.matches or 0)                     and _team_key(r["team"]) == _team_key(obj.team):
                 best = r if best is None or r["matches"] > best["matches"] else best
         if best:
