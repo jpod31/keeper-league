@@ -6462,6 +6462,8 @@ th.sortable:hover { color: #ececf6; }
   .mt-4 { margin-top: .85rem !important; }
   .mt-3 { margin-top: .65rem !important; }
   .py-4 { padding-top: .85rem !important; padding-bottom: .85rem !important; }
+  /* the page must still clear the fixed bottom nav, or its last rows sit under it */
+  body.has-bottom-nav main.container.py-4 { padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
   .g-4 { gap: .65rem !important; }
   .g-3 { gap: .5rem !important; }
 }
