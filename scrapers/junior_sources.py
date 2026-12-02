@@ -172,7 +172,14 @@ def store(player, rows):
     for r in rows:
         exists = StateLeagueStat.query.filter_by(player_name=player.name, competition=r["comp"], season=r["season"]).first()
         if exists and r["comp"] in FEED_COMPS:
-            continue  # the feed has this season already: keep the feed's row
+            if (exists.matches or 0) >= r["matches"]:
+                continue  # the feed has this season at least as fully: keep the feed's row
+            # the feed stopped mid-season (DFS Australia's 2026 Talent League and SANFL U18 end at round 7): this
+            # fuller season replaces it, and the feed's partial-season numbers this source does not carry go
+            for k in PER_GAME + ("goals", "goals_avg", "dreamteam_avg", "total_possessions", "kick_percentage",
+                                 "disposal_efficiency", "intercepts", "score_involvements", "contested_marks",
+                                 "tackles_inside_50", "score_involvement_pct", "contested_possession_rate"):
+                setattr(exists, k, None)
         obj = exists or StateLeagueStat(player_name=player.name, competition=r["comp"], season=r["season"])
         if not exists:
             db.session.add(obj)

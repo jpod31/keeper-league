@@ -250,6 +250,12 @@ def sync_dfsaustralia(league: str | None = None, season: int | None = None,
                     player_name=pname, competition=comp_code, season=yr, team=team
                 ).first()
 
+                # A fuller season from another source wins: DFS Australia's 2026 SANFL stops at 13 games and its
+                # Talent League and SANFL U18 at round 7, and this weekly run came after wheeloratings' full SANFL
+                # season and cut it back to 13 (found 2026-12-03). A row only ever moves to MORE games.
+                if existing and (existing.matches or 0) > matches:
+                    continue
+
                 if existing:
                     obj = existing
                 else:
@@ -258,8 +264,11 @@ def sync_dfsaustralia(league: str | None = None, season: int | None = None,
                     )
                     db.session.add(obj)
 
-                obj.player_id = pid
-                obj.is_afl_listed = is_listed
+                # never clear a link: a junior the feed cannot place (no AFL club on its side yet) may already be
+                # linked to the man who has since been listed
+                if pid:
+                    obj.player_id = pid
+                obj.is_afl_listed = is_listed or bool(obj.is_afl_listed)
                 obj.matches = matches
 
                 for field, val in row_data.items():

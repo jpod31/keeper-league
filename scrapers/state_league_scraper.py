@@ -117,6 +117,14 @@ def sync_state_league_stats(comp: str | None = None, season: int | None = None) 
                 existing = StateLeagueStat.query.filter_by(
                     player_name=pname, competition=c, season=yr, team=team
                 ).first()
+                # a row only ever moves to MORE games (see dfsaustralia_scraper: one source's shorter season must
+                # not cut back another's fuller one)
+                try:
+                    new_m = float(row.get("matches") or 0)
+                except (TypeError, ValueError):
+                    new_m = 0
+                if existing and (existing.matches or 0) > new_m:
+                    continue
                 if existing:
                     obj = existing
                 else:
