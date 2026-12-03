@@ -55,22 +55,38 @@ def pick_rounds(league):
     return max(1, n)
 
 
-def pick_name(fp):
-    """What a pick is called. In a draft already laid out it is the literal
-    pick ("Pick 13, round 3"); otherwise the year and round ("2027 R1")."""
+def _year_board(league_id, year):
+    """The off-season draft for ``year`` ("the 2026 draft"), laid out or
+    finished, if there is one."""
+    from models.database import DraftSession
+    from models.player_history import draft_label
+    for ds in (DraftSession.query
+               .filter(DraftSession.league_id == league_id, DraftSession.is_mock == False,  # noqa: E712
+                       DraftSession.draft_round_type == "supplemental",
+                       DraftSession.status.in_(("scheduled", "in_progress", "paused", "completed")))
+               .order_by(DraftSession.id.desc()).all()):
+        if draft_label(ds) == f"{year} draft":
+            return ds
+    return None
+
+
+def pick_name(fp, with_year=True):
+    """What a pick is called. Once its draft is laid out it is the literal
+    pick ("Pick 13, 2026 draft"), during the draft and after it; before
+    then the year and round ("2027 R1")."""
     from models.database import DraftPick
     if fp is None:
         return "?"
-    league = db.session.get(League, fp.league_id)
-    board = _open_board(fp.league_id) if league else None
-    if board and fp.year == first_open_year(league):
+    board = _year_board(fp.league_id, fp.year)
+    year = f", {fp.year} draft" if with_year else ""
+    if board:
         row = (DraftPick.query
                .filter(DraftPick.draft_session_id == board.id,
                        DraftPick.draft_round == fp.round_number,
                        DraftPick.original_team_id == fp.original_team_id)
                .first())
         if row is not None:
-            return f"Pick {row.pick_number}, round {fp.round_number}"
+            return f"Pick {row.pick_number}{year}"
         return f"{fp.year} R{fp.round_number}, not in the draft"
     return f"{fp.year} R{fp.round_number}"
 

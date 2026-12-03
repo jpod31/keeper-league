@@ -56,8 +56,7 @@ const LC_CSS = `
 // (filter key, display label), labels match the Jinja buttons exactly
 const FILTERS: [string, string][] = [
   ['all', 'All'],
-  ['draft', 'Draft'],
-  ['supplemental', 'Supplemental'],
+  ['draft', 'Drafts'],
   ['trade', 'Trades'],
   ['delist', 'Delists'],
   ['ssp', 'SSP'],

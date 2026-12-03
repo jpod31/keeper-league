@@ -10,6 +10,7 @@ interface DraftSessionSummary {
   id: number
   status: 'scheduled' | 'in_progress' | 'paused' | 'completed'
   draft_round_type: 'initial' | 'supplemental' | string
+  label?: string
   is_mock: boolean
   scheduled_start: string | null
   current_pick: number | null
@@ -401,8 +402,8 @@ export function DraftSetupPage() {
                 <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                   <div className="d-flex align-items-center gap-3">
                     <span className="status-pill status-active">In Progress</span>
-                    {session.draft_round_type === 'supplemental' && (
-                      <span className="badge" style={{ background: 'rgba(45,212,191,.15)', color: '#2dd4bf', fontSize: '.8125rem' }}>Supplemental</span>
+                    {session.label && (
+                      <span className="badge" style={{ background: 'rgba(45,212,191,.15)', color: '#2dd4bf', fontSize: '.8125rem' }}>{session.label}</span>
                     )}
                   </div>
                   <Link to={`/leagues/${leagueId}/draft`} className="btn btn-primary">
@@ -415,8 +416,8 @@ export function DraftSetupPage() {
                 <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                   <div className="d-flex align-items-center gap-3">
                     <span className="status-pill status-pending">Paused</span>
-                    {session.draft_round_type === 'supplemental' && (
-                      <span className="badge" style={{ background: 'rgba(45,212,191,.15)', color: '#2dd4bf', fontSize: '.8125rem' }}>Supplemental</span>
+                    {session.label && (
+                      <span className="badge" style={{ background: 'rgba(45,212,191,.15)', color: '#2dd4bf', fontSize: '.8125rem' }}>{session.label}</span>
                     )}
                   </div>
                   <Link to={`/leagues/${leagueId}/draft`} className="btn btn-primary">
@@ -481,7 +482,7 @@ export function DraftSetupPage() {
           {showCreateSupp && supp_session && supp_session.status === 'completed' && (
             <div className="card mt-3">
               <div className="card-body text-center py-3">
-                <span className="status-pill status-completed" style={{ fontSize: '.8125rem' }}>Previous Supplemental Draft Complete</span>
+                <span className="status-pill status-completed" style={{ fontSize: '.8125rem' }}>{supp_session.label ? `${supp_session.label.charAt(0).toUpperCase()}${supp_session.label.slice(1)} complete` : 'Previous draft complete'}</span>
                 <span className="text-secondary ms-2" style={{ fontSize: '.8125rem' }}>{supp_session.total_rounds} rounds</span>
               </div>
             </div>

@@ -21,9 +21,11 @@ def compute_list_changes(league_id):
     entries = []
 
     # ── 1. Draft picks (initial + supplemental) ──────────────────────
-    draft_sessions = DraftSession.query.filter_by(league_id=league_id).all()
+    from models.player_history import draft_label
+    from models.draft_picks import pick_name
+    draft_sessions = DraftSession.query.filter_by(league_id=league_id, is_mock=False).all()
     for ds in draft_sessions:
-        is_supp = ds.draft_round_type == "supplemental"
+        which = draft_label(ds)
         picks = DraftPick.query.filter(
             DraftPick.draft_session_id == ds.id,
             DraftPick.player_id.isnot(None),
@@ -32,14 +34,8 @@ def compute_list_changes(league_id):
         for pick in picks:
             player_name = pick.player.name if pick.player else "Unknown"
             team_name = team_map.get(pick.team_id, "Unknown")
-            if is_supp:
-                desc = (f"{team_name} selected {player_name} in supplemental draft "
-                        f"(Pick #{pick.pick_number})")
-                entry_type = "supplemental"
-            else:
-                desc = (f"{team_name} drafted {player_name} with pick "
-                        f"#{pick.pick_number} (Round {pick.draft_round})")
-                entry_type = "draft"
+            desc = f"{team_name} drafted {player_name} with pick {pick.pick_number}, {which}"
+            entry_type = "draft"
             entries.append({
                 "type": entry_type,
                 "date": pick.picked_at or ds.started_at or ds.scheduled_start,
@@ -62,8 +58,7 @@ def compute_list_changes(league_id):
         incoming = []  # from recipient to proposer
         for a in assets:
             name = a.player.name if a.player else (
-                f"R{a.future_pick.round_number} {a.future_pick.year} pick"
-                if a.future_pick else "Unknown asset"
+                pick_name(a.future_pick) if a.future_pick else "Unknown asset"
             )
             if a.from_team_id == trade.proposer_team_id:
                 outgoing.append(name)

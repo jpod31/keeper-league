@@ -344,6 +344,7 @@ def trade_detail(league_id, trade_id):
                 "year": fp.year if fp else None,
                 "round_number": fp.round_number if fp else None,
                 "name": pick_name(fp) if fp else None,
+                "short_name": pick_name(fp, with_year=False) if fp else None,
                 "original_team_id": fp.original_team_id if fp else None,
                 "original_team": fp.original_team.name if fp and fp.original_team else None,
                 "from_team_id": a.from_team_id,

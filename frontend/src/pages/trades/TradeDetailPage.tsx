@@ -26,6 +26,7 @@ interface PickAsset {
   year: number | null
   round_number: number | null
   name?: string | null
+  short_name?: string | null
   original_team_id: number | null
   original_team: string | null
   from_team_id: number
@@ -105,7 +106,7 @@ function StaticPickCard({ pick, side }: { pick: PickAsset; side: 'out' | 'in' })
   return (
     <div className={`tr-pick tr-pick-${side}`} style={{ cursor: 'default' }}>
       <div className="tr-pick-year">{pick.year} draft</div>
-      <div className="tr-pick-round">{pick.name || `Round ${pick.round_number}`}</div>
+      <div className="tr-pick-round">{pick.short_name || pick.name || `Round ${pick.round_number}`}</div>
       {!pick.is_own && pick.original_team && (
         <div className="tr-pick-orig">via {pick.original_team}</div>
       )}

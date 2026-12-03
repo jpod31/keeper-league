@@ -372,6 +372,7 @@ def draft_setup(league_id):
                 "id": s.id,
                 "status": s.status,
                 "draft_round_type": s.draft_round_type,
+                "label": __import__("models.player_history", fromlist=["draft_label"]).draft_label(s),
                 "is_mock": bool(s.is_mock),
                 "scheduled_start": s.scheduled_start.isoformat() if s.scheduled_start else None,
                 "current_pick": s.current_pick,
