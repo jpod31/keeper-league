@@ -6826,18 +6826,16 @@ th.sortable:hover { color: #ececf6; }
 .pp-acq-toggle i { font-size: .8125rem; }
 
 .pp-acq-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  min-width: 260px;
+  /* Opens inside the cell, so the row grows to fit it: no clipped
+     overlay to scroll around inside the table. */
+  position: static;
+  margin-top: 4px;
+  min-width: 220px;
   max-width: 320px;
-  background: linear-gradient(180deg, #151518, #0e0d0f);
+  background: #151518;
   border: 1px solid rgba(42,41,47,.85);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 10px 12px 12px;
-  z-index: 1080;
-  box-shadow: 0 18px 40px -14px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.02) inset;
-  /* Native animation in */
   animation: pp-acq-rise .14s cubic-bezier(.2,.7,.2,1);
 }
 @keyframes pp-acq-rise {
