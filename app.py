@@ -845,8 +845,12 @@ def create_app():
                                afl_team_history=afl_team_history if afl_row else [])
 
     @app.route("/refresh", methods=["POST"])
+    @login_required
     def trigger_refresh_all():
         """One-button refresh: rosters, SC scores, and fitzRoy detailed stats."""
+        if not getattr(current_user, "is_admin", False):
+            flash("Admin access required.", "danger")
+            return redirect(url_for("leagues.league_list"))
         import pandas as pd
 
         steps = []
