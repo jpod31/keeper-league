@@ -114,6 +114,41 @@ def variants(name: str):
     return out
 
 
+def match_people(people, players):
+    """Pair scraped people (name, team, dob) with afl_player rows, former players
+    included. Returns (pairs, unmatched). One-to-one, strictest rule first: name
+    and club, then name alone (he changed clubs), then a nickname. Where two
+    players share the name, the date of birth decides; otherwise nobody is
+    picked, because a wrong match is worse than none."""
+    free = {id(p): p for p in players}
+    pairs, left = [], list(people)
+
+    def run(person_keys, player_key, by_dob):
+        nonlocal left
+        index = defaultdict(list)
+        for p in free.values():
+            index[player_key(p)].append(p)
+        rest = []
+        for x in left:
+            cands = {id(p): p for k in person_keys(x) for p in index.get(k, ()) if id(p) in free}
+            hits = list(cands.values())
+            if by_dob and x.dob:
+                same = [p for p in hits if p.dob == x.dob]
+                hits = same or [p for p in hits if not p.dob]
+            if len(hits) == 1:
+                free.pop(id(hits[0]))
+                pairs.append((x, hits[0]))
+            else:
+                rest.append(x)
+        left = rest
+
+    run(lambda x: [(x.name, x.team)], lambda p: (p.name, p.afl_team), False)
+    run(lambda x: [(norm(x.name), x.team)], lambda p: (norm(p.name), p.afl_team), False)
+    run(lambda x: [norm(x.name)], lambda p: norm(p.name), True)
+    run(lambda x: variants(x.name), lambda p: norm(p.name), True)
+    return pairs, left
+
+
 @dataclass
 class Row:
     name: str

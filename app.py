@@ -137,26 +137,29 @@ def _sync_players_to_db(app, force=False):
         # Rank them so draft_score is populated
         rank_players(players, config.DRAFT_WEIGHTS)
 
-        # Upsert: match on (name, afl_team)
-        existing = {(p.name, p.afl_team): p for p in AflPlayer.query.all()}
+        # The workbook is the list of record: once the table has players it alone
+        # creates them, moves clubs and sets ratings (models/player_sync). This
+        # file only fills blanks, so an old copy can't undo anything newer.
+        from models.player_sync import match_people
+        pairs, unmatched = match_people(players, AflPlayer.query.all())
         added = 0
         updated = 0
-        for p in players:
-            orm_data = player_to_orm(p)
-            key = (orm_data["name"], orm_data["afl_team"])
-            if key in existing:
-                row = existing[key]
-                # Skip sc_avg/sc_avg_prev/games_played — these are now
-                # computed from live PlayerStat data, not from CSV.
-                _LIVE_COLS = {"name", "afl_team", "sc_avg", "sc_avg_prev", "games_played"}
-                for col, val in orm_data.items():
-                    if col not in _LIVE_COLS:
-                        setattr(row, col, val)
-                updated += 1
-            else:
-                row = AflPlayer(**orm_data)
-                db.session.add(row)
+        # sc_avg, sc_avg_prev and games_played come from live PlayerStat data.
+        _LIVE_COLS = {"name", "afl_team", "sc_avg", "sc_avg_prev", "games_played"}
+        for p, row in pairs:
+            filled = False
+            for col, val in player_to_orm(p).items():
+                if col not in _LIVE_COLS and val is not None and getattr(row, col) is None:
+                    setattr(row, col, val)
+                    filled = True
+            updated += filled
+        if db_count == 0:
+            for p in unmatched:
+                db.session.add(AflPlayer(**player_to_orm(p)))
                 added += 1
+        elif unmatched:
+            app.logger.warning("Player sync: %d in players.csv match nobody, not added: %s",
+                               len(unmatched), ", ".join(f"{p.name} ({p.team})" for p in unmatched[:20]))
 
         db.session.commit()
         total = AflPlayer.query.count()
