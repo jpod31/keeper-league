@@ -1,0 +1,23 @@
+/* The front door. Two grounds side by side, stacked on a phone. */
+.fd { position: fixed; inset: 0; display: flex; overflow: hidden; background: #060608; }
+.fd-side { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; align-items: flex-start; color: #fff !important; text-decoration: none !important; transition: flex-grow .45s cubic-bezier(.2, .8, .2, 1); }
+.fd-side:hover, .fd-side:focus-visible { flex-grow: 1.28; outline: none; }
+.fd-side:focus-visible .fd-words b { text-decoration: underline; text-underline-offset: 6px; }
+.fd-afl { background: linear-gradient(180deg, #0b0c0f 0%, #17191f 46%, #1b2a20 100%); }
+.fd-epl { background: linear-gradient(180deg, #2a0030 0%, #37003c 46%, #24103a 100%); border-left: 4px solid; border-image: linear-gradient(180deg, #ff2882, #963cff 45%, #04f5ff 75%, #00ff85) 1; }
+.fd-ground { position: absolute; left: 50%; top: 54%; width: max(700px, 58vw); translate: -50% 0; perspective: 1000px; perspective-origin: 50% -30%; }
+.fd-ground svg { display: block; width: 100%; height: auto; transform: rotateX(54deg); transform-origin: 50% 0; filter: drop-shadow(0 30px 30px rgba(0, 0, 0, .5)); transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+.fd-side:hover .fd-ground svg { transform: rotateX(48deg); }
+.fd-words { position: relative; display: grid; justify-items: start; padding: clamp(28px, 6vh, 64px) clamp(24px, 4vw, 64px); }
+.fd-words img { height: clamp(48px, 9vh, 84px); width: auto; margin-bottom: clamp(8px, 2vh, 20px); }
+.fd-words .fd-kl { height: clamp(120px, 24vh, 210px); margin: -7.5vh 0 -6.5vh -4.4vh; }
+.fd-words strong { font-size: clamp(76px, 12vw, 176px); font-weight: 800; line-height: .9; letter-spacing: -.045em; }
+.fd-epl strong { margin-left: -.045em; }
+.fd-words b { font-size: clamp(20px, 2vw, 30px); font-weight: 700; margin-top: 14px; }
+@media (max-width: 760px) {
+  .fd { flex-direction: column; }
+  .fd-epl { border-left: 0; border-top: 4px solid; border-image: linear-gradient(90deg, #ff2882, #963cff 45%, #04f5ff 75%, #00ff85) 1; }
+  .fd-ground { width: 470px; top: 56%; left: 56%; }
+  .fd-words { padding: 22px 24px; } .fd-words img { height: 44px; margin-bottom: 8px; } .fd-words .fd-kl { height: 120px; margin: -38px 0 -34px -22px; } .fd-words strong { font-size: 84px; } .fd-words b { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .fd-side, .fd-ground svg { transition: none; } }

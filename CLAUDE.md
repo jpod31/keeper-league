@@ -72,6 +72,12 @@ Steps, server details and the four validation gates live in
   `base.html` `<link>`, cache-busted by an md5 of its mtime (`ASSET_V`). Editing
   it needs NO build — just deploy. (The SPA also bundles its own CSS from
   `frontend/src/*.css` via Vite — separate from style.css.)
+- **Front door**: `/` is `pages/HomePage.tsx`, a public AFL or EPL choice (no player
+  photos, no league data). `/afl` is the leagues list, the old home; `/leagues/...`
+  links are unchanged. `/epl` is a SEPARATE app (EDL League repo, service
+  `edl-league`, port 5320) routed by nginx through
+  `/etc/nginx/snippets/edl-league.conf`: keep that include if the site config is
+  ever rewritten.
 - **Realtime**: `socketio` (threading async mode). Namespaces registered in
   `app.py`: draft (`sockets/draft_events.py`), matchup
   (`sockets/matchup_events.py`), notifications (`sockets/notification_events.py`).

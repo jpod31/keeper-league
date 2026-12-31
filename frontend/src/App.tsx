@@ -6,6 +6,7 @@ import { AuthGuard } from './components/layout/AuthGuard'
 import { Spinner } from './components/ui/Spinner'
 
 // Auth pages
+import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
 import { ProfilePage } from './pages/auth/ProfilePage'
@@ -91,12 +92,13 @@ export default function App() {
     <ScrollMemory />
     <Routes>
       {/* Public routes */}
+      <Route path="/" element={<HomePage />} />
       <Route path="/auth/login" element={<LoginPage />} />
       <Route path="/auth/register" element={<RegisterPage />} />
 
       {/* Authenticated routes */}
       <Route element={<AuthGuard><AppShell /></AuthGuard>}>
-        <Route path="/" element={<Navigate to="/leagues" replace />} />
+        <Route path="/afl" element={<LeagueListPage />} />
         <Route path="/auth/profile" element={<ProfilePage />} />
         <Route path="/leagues" element={<LeagueListPage />} />
         <Route path="/leagues/create" element={<CreateLeaguePage />} />
