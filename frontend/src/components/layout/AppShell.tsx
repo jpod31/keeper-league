@@ -311,7 +311,7 @@ export function AppShell() {
 
       <header className="kl-bar">
         <div className="kl-bar-inner">
-          <Link className="kl-bar-brand" to="/leagues" aria-label="Keeper League home">
+          <Link className="kl-bar-brand" to="/" aria-label="Home, choose AFL or EPL">
             <span className="kl-bar-brand-mark">
               <img src="/static/icons/kl-logo.png" alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
             </span>
@@ -319,7 +319,7 @@ export function AppShell() {
           </Link>
 
           {user && (
-            <Link className="kl-bar-home" to="/leagues" title="Your leagues">
+            <Link className="kl-bar-home" to="/" title="Choose AFL or EPL">
               <i className="bi bi-house-door-fill"></i><span>Home</span>
             </Link>
           )}
@@ -362,6 +362,9 @@ export function AppShell() {
                         <div className="kl-bar-menu-head-sub">{user.email || ''}</div>
                       </div>
                     </div>
+                    <Link className="kl-bar-menu-item" to="/" onClick={() => setMenuOpen(false)}>
+                      <i className="bi bi-arrow-left-right"></i>AFL or EPL
+                    </Link>
                     <Link className="kl-bar-menu-item" to="/leagues" onClick={() => setMenuOpen(false)}>
                       <i className="bi bi-house-door"></i>My leagues
                     </Link>

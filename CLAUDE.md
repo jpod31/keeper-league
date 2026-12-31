@@ -73,7 +73,7 @@ Steps, server details and the four validation gates live in
   it needs NO build — just deploy. (The SPA also bundles its own CSS from
   `frontend/src/*.css` via Vite — separate from style.css.)
 - **Front door**: `/` is `pages/HomePage.tsx`, a public AFL or EPL choice (no player
-  photos, no league data). `/afl` is the leagues list, the old home; `/leagues/...`
+  photos, no league data). `/afl` is the leagues list, the old home; the top bar logo and Home go to `/`; `/leagues/...`
   links are unchanged. `/epl` is a SEPARATE app (EDL League repo, service
   `edl-league`, port 5320) routed by nginx through
   `/etc/nginx/snippets/edl-league.conf`: keep that include if the site config is
